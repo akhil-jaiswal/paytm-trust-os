@@ -62,23 +62,36 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
-    """Enforce maximum request body size for JSON API payloads."""
+    """Enforce request body size limits separately for JSON vs multipart screenshot uploads."""
 
-    def __init__(self, app, max_bytes: int) -> None:  # type: ignore[no-untyped-def]
+    def __init__(
+        self,
+        app,  # type: ignore[no-untyped-def]
+        max_bytes: int,
+        max_multipart_bytes: int = 5_242_880,
+    ) -> None:
         super().__init__(app)
         self.max_bytes = max_bytes
+        self.max_multipart_bytes = max_multipart_bytes
+
+    def _effective_limit(self, request: Request) -> int:
+        content_type = (request.headers.get("content-type") or "").lower()
+        if request.url.path.startswith("/api/v1/analyses/multimodal") and "multipart/form-data" in content_type:
+            return self.max_multipart_bytes
+        return self.max_bytes
 
     async def dispatch(self, request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
+        limit = self._effective_limit(request)
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
-                if int(content_length) > self.max_bytes:
+                if int(content_length) > limit:
                     return JSONResponse(
                         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         content={
-                            "detail": {
+                            "error": {
                                 "code": "PAYLOAD_TOO_LARGE",
-                                "message": f"Request exceeds maximum allowed size ({self.max_bytes} bytes).",
+                                "message": f"Request exceeds maximum allowed size ({limit} bytes).",
                             }
                         },
                     )
@@ -86,7 +99,7 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
                 return JSONResponse(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     content={
-                        "detail": {
+                        "error": {
                             "code": "INVALID_CONTENT_LENGTH",
                             "message": "Invalid Content-Length header.",
                         }
@@ -95,13 +108,13 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
 
         if request.method in {"POST", "PUT", "PATCH"}:
             body = await request.body()
-            if len(body) > self.max_bytes:
+            if len(body) > limit:
                 return JSONResponse(
                     status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                     content={
-                        "detail": {
+                        "error": {
                             "code": "PAYLOAD_TOO_LARGE",
-                            "message": f"Request exceeds maximum allowed size ({self.max_bytes} bytes).",
+                            "message": f"Request exceeds maximum allowed size ({limit} bytes).",
                         }
                     },
                 )

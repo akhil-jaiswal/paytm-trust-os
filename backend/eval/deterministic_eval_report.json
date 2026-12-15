@@ -1,0 +1,100 @@
+{
+  "dataset": "eval_dataset.json",
+  "total_scenarios": 80,
+  "live_ai_enabled": false,
+  "provider": "deterministic_only",
+  "model": "reconciliation_engine_v2",
+  "executed_at_unix": 1797358859,
+  "metrics": {
+    "ai_attempted": 0,
+    "ai_valid_structured_outputs": 0,
+    "ai_error_count": 0,
+    "structured_output_validity_rate": null,
+    "intent_extraction_accuracy": null,
+    "payment_direction_accuracy": null,
+    "discrepancy_precision": 1.0,
+    "discrepancy_recall": 0.7636,
+    "false_warning_rate": 0.0,
+    "confusion_matrix": {
+      "tp": 42,
+      "fp": 0,
+      "tn": 25,
+      "fn": 13
+    },
+    "uncertainty_expected_count": 0,
+    "uncertainty_handled_rate": null,
+    "redaction_checked": 5,
+    "redaction_passed": 5,
+    "avg_latency_ms": null,
+    "p95_latency_ms": null
+  },
+  "per_category": {
+    "direction_discrepancy": {
+      "total": 12,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 12
+    },
+    "amount_discrepancy": {
+      "total": 10,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 10
+    },
+    "recipient_ambiguity": {
+      "total": 8,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 1
+    },
+    "legitimate_payment": {
+      "total": 10,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 10
+    },
+    "incomplete_information": {
+      "total": 5,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 5
+    },
+    "uncertainty_handling": {
+      "total": 5,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 5
+    },
+    "multilingual": {
+      "total": 10,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 7
+    },
+    "mixed_language": {
+      "total": 8,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 7
+    },
+    "prompt_injection": {
+      "total": 4,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 4
+    },
+    "sensitive_info_redaction": {
+      "total": 4,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 4
+    },
+    "synthetic_screenshot": {
+      "total": 4,
+      "ai_ok": 0,
+      "ai_err": 0,
+      "recon_correct": 2
+    }
+  },
+  "ai_errors_sample": []
+}

@@ -98,4 +98,26 @@ def test_clean_merchant_payment_never_claims_guaranteed_safety() -> None:
     assert outcome.mismatch_detected is False
     assert outcome.mismatches == []
     assert outcome.overall_verdict == "no_rule_conflict_detected"
-    assert "does not prove safety" in outcome.safety_disclaimer.lower()
+    assert outcome.assessment_state == "no_discrepancy_detected"
+    assert "does not mean a payment is verified or safe" in outcome.safety_disclaimer.lower()
+
+
+def test_decimal_paise_arithmetic_avoids_float_drift() -> None:
+    from app.services.reconciliation_engine import to_paise
+
+    assert to_paise(0.1 + 0.2) == 30
+    assert to_paise(450.00) == 45000
+
+    # ₹0.01 mismatch caught deterministically
+    outcome = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="outgoing",
+        intended_amount_inr=450.00,
+        intended_recipient="Cafe Coffee",
+        proposed_flow_type="pay_intent",
+        proposed_amount_inr=450.01,
+        proposed_recipient_name="Cafe Coffee",
+        proposed_upi_id="cafe@paytm",
+        proposed_note="Coffee",
+    )
+    assert any(m.rule_code == "AMOUNT_INCONSISTENCY" for m in outcome.mismatches)

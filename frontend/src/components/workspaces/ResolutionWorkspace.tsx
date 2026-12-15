@@ -9,6 +9,7 @@ import {
   Save,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useMotionSettings } from '../../context/motionState';
 import { trustApi } from '../../lib/api';
 import type { ResolutionCase, ResolutionStatus } from '../../types/trust';
 
@@ -25,10 +26,19 @@ const STATUS_LABELS: Record<ResolutionStatus, string> = {
   closed: 'Closed',
 };
 
+const CASE_STAGES = [
+  'Incident Description',
+  'Evidence Organisation',
+  'Complaint Preparation',
+  'User Review',
+  'Local Case Status',
+] as const;
+
 export function ResolutionWorkspace({
   resolutions,
   onResolutionsChanged,
 }: ResolutionWorkspaceProps) {
+  const { effectivelyPaused } = useMotionSettings();
   const [selectedId, setSelectedId] = useState<string | null>(resolutions[0]?.id ?? null);
   const current = resolutions.find((r) => r.id === selectedId) ?? resolutions[0] ?? null;
 
@@ -42,6 +52,12 @@ export function ResolutionWorkspace({
 
   const activeDraft = current ? (draftEdits[current.id] ?? current.complaint_draft) : '';
   const activeStatus = current ? (statusEdits[current.id] ?? current.status) : 'open';
+
+  const stageIndex = !current
+    ? -1
+    : activeStatus === 'open'
+      ? 2
+      : 4;
 
   const handleSave = async () => {
     if (!current) return;
@@ -79,26 +95,53 @@ export function ResolutionWorkspace({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3 }}
+      transition={{ duration: 0.32 }}
       className="mx-auto w-full max-w-[1380px] space-y-6 px-4 pb-12 pt-6 sm:px-6 lg:px-8"
     >
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-[#00BAF2]/35 bg-[#002970]/55 px-3 py-1 text-xs font-semibold text-[#00BAF2]">
             <FileCheck2 className="h-3.5 w-3.5" />
-            Resolution & Reporting Guidance
+            Animated Resolution Case Journey
           </span>
           <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#F7FAFC] sm:text-3xl">
             Manage Case Outcomes & Editable Drafts
           </h2>
           <p className="mt-1 text-sm text-[#9FB0C7]">
-            Update local case resolution status (directly reflected in the Dashboard Resolution Rate)
-            and export redacted reports for manual filing.
+            Update local case resolution status (reflected in Dashboard Resolution Rate) and export
+            redacted drafts for manual filing.
           </p>
         </div>
 
         <div className="rounded-xl border border-white/12 bg-[#0B152A]/85 px-3.5 py-2 text-xs text-[#CBD5E1]">
-          Local draft only — no automatic filing to Paytm, banks, or cybercrime portals.
+          Local draft only — no automatic submission to Paytm, banks, or authorities.
+        </div>
+      </div>
+
+      {/* Progressive 5-Stage Case Timeline */}
+      <div className="trust-glass-card rounded-2xl p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {CASE_STAGES.map((stage, idx) => {
+            const active = idx <= stageIndex;
+            return (
+              <motion.div
+                key={stage}
+                initial={effectivelyPaused ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.06 }}
+                className={`rounded-xl border px-3 py-2.5 text-xs transition ${
+                  active
+                    ? 'border-[#00BAF2]/45 bg-[#002970]/60 text-[#F7FAFC]'
+                    : 'border-white/10 bg-white/[0.02] text-[#64748B]'
+                }`}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#00BAF2]">
+                  Stage 0{idx + 1}
+                </p>
+                <p className="mt-0.5 font-medium">{stage}</p>
+              </motion.div>
+            );
+          })}
         </div>
       </div>
 
@@ -128,7 +171,6 @@ export function ResolutionWorkspace({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Case List + Official Guidance */}
         <div className="space-y-4 lg:col-span-5">
           <div className="trust-glass-card rounded-2xl p-4">
             <h3 className="px-1 text-xs font-semibold uppercase tracking-wider text-[#9FB0C7]">
@@ -177,19 +219,24 @@ export function ResolutionWorkspace({
               Official Reporting Channels (India)
             </p>
             <ul className="mt-2.5 space-y-1.5 leading-relaxed text-[#9FB0C7]">
-              <li>• Dial <strong className="text-[#F7FAFC]">1930</strong> (National Cyber Crime Helpline) immediately if unauthorized debit occurred.</li>
-              <li>• File official reports directly on <strong className="text-[#F7FAFC]">cybercrime.gov.in</strong>.</li>
+              <li>
+                • Dial <strong className="text-[#F7FAFC]">1930</strong> (National Cyber Crime
+                Helpline) immediately if unauthorized debit occurred.
+              </li>
+              <li>
+                • File official reports directly on{' '}
+                <strong className="text-[#F7FAFC]">cybercrime.gov.in</strong>.
+              </li>
               <li>• Report suspicious UPI IDs inside your official Paytm or bank app dispute center.</li>
             </ul>
           </div>
         </div>
 
-        {/* Editable Case Draft */}
         <div className="trust-glass-card rounded-2xl p-5 sm:p-6 lg:col-span-7">
           {!current ? (
             <div className="flex min-h-[260px] items-center justify-center text-center text-xs text-[#9FB0C7]">
               Select or create a resolution case to edit the redacted report draft and record its
-              outcome.
+              local outcome.
             </div>
           ) : (
             <div className="space-y-4">
@@ -198,9 +245,7 @@ export function ResolutionWorkspace({
                   <h3 className="text-base font-semibold text-[#F7FAFC]">
                     User-Editable Complaint Draft
                   </h3>
-                  <p className="text-xs text-[#9FB0C7]">
-                    Incident: {current.incident_description}
-                  </p>
+                  <p className="text-xs text-[#9FB0C7]">Incident: {current.incident_description}</p>
                 </div>
                 <a
                   href={trustApi.getResolutionExportUrl(current.id)}

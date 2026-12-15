@@ -21,8 +21,11 @@ def _to_alert_response(row: RiskAlert) -> AlertResponse:
         analysis_id=row.analysis_id,
         reconciliation_id=row.reconciliation_id,
         severity=row.severity,  # type: ignore[arg-type]
+        discrepancy_category=row.discrepancy_category,
         title=row.title,
         summary=row.summary,
+        evidence_reference=row.evidence_reference,
+        verification_guidance=row.verification_guidance or [],
         review_status=row.review_status,  # type: ignore[arg-type]
         created_at=row.created_at,
         updated_at=row.updated_at,

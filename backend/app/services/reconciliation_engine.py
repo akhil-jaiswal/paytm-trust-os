@@ -1,13 +1,16 @@
 """Deterministic Payment Intent Firewall transaction reconciliation rules.
 
-Strictly separated from probabilistic AI inference. Never treats absence of
-detected discrepancies as proof of safety.
+Strictly separated from probabilistic AI inference. Uses exact integer-paise
+arithmetic (via Decimal) to prevent floating-point discrepancies, and never treats
+absence of detected discrepancies as proof of safety.
 """
 
 import re
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.schemas.trust import (
+    AssessmentState,
     ExtractedFinancialIntent,
     IntendedAction,
     IntendedDirection,
@@ -55,8 +58,8 @@ _MANIPULATION_KEYWORDS = (
 )
 
 SAFETY_DISCLAIMER = (
-    "Simulation & deterministic check only. Absence of detected rule conflicts does not prove "
-    "safety — always verify the recipient independently before approving any real payment."
+    "Simulation & deterministic check only. No discrepancy detected does not mean a payment is "
+    "verified or safe — always confirm the recipient independently before approving any real payment."
 )
 
 
@@ -67,7 +70,23 @@ class ReconciliationOutcome:
     mismatch_detected: bool
     mismatches: list[MismatchItem]
     overall_verdict: str
+    assessment_state: AssessmentState
     safety_disclaimer: str
+
+
+def to_paise(amount: float | Decimal | None) -> int | None:
+    """Convert INR amount into exact integer minor units (paise) using Decimal rounding."""
+    if amount is None:
+        return None
+    dec = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return int(dec * 100)
+
+
+def format_paise_inr(paise: int) -> str:
+    """Format integer paise cleanly as INR string without float artifacts."""
+    whole, frac = divmod(abs(paise), 100)
+    sign = "-" if paise < 0 else ""
+    return f"{sign}INR {whole:,}.{frac:02d}"
 
 
 def _normalize_tokens(value: str | None) -> set[str]:
@@ -136,14 +155,16 @@ def reconcile_transaction(
             )
         )
 
-    # 3. Amount consistency check
-    if intended_amount_inr is not None and proposed_amount_inr is not None:
-        diff = abs(intended_amount_inr - proposed_amount_inr)
-        if diff > 0.01:
+    # 3. Exact integer-paise amount comparison (avoids float drift)
+    intended_paise = to_paise(intended_amount_inr)
+    proposed_paise = to_paise(proposed_amount_inr)
+    if intended_paise is not None and proposed_paise is not None:
+        diff_paise = abs(intended_paise - proposed_paise)
+        if diff_paise > 0:
             ratio_severe = (
-                intended_amount_inr == 0
-                or proposed_amount_inr >= intended_amount_inr * 2
-                or (diff / max(intended_amount_inr, 1.0)) > 0.10
+                intended_paise == 0
+                or proposed_paise >= intended_paise * 2
+                or (diff_paise * 10 > max(intended_paise, 100))
             )
             mismatches.append(
                 MismatchItem(
@@ -152,13 +173,14 @@ def reconcile_transaction(
                     severity="high" if ratio_severe else "medium",
                     title="Proposed transaction amount differs from stated intent",
                     explanation=(
-                        f"Intended amount is INR {intended_amount_inr:,.2f}, while the proposed "
-                        f"transaction requests INR {proposed_amount_inr:,.2f} (difference INR {diff:,.2f})."
+                        f"Intended amount is {format_paise_inr(intended_paise)}, while the proposed "
+                        f"transaction requests {format_paise_inr(proposed_paise)} "
+                        f"(difference {format_paise_inr(diff_paise)})."
                     ),
                 )
             )
 
-    # 4. Recipient identity and UPI handle verification
+    # 4. Recipient identity and UPI handle verification (never claims authoritative identity check)
     intended_tokens = _normalize_tokens(intended_recipient)
     proposed_name_tokens = _normalize_tokens(proposed_recipient_name)
     upi_local = proposed_upi_id.split("@")[0] if proposed_upi_id and "@" in proposed_upi_id else ""
@@ -177,7 +199,7 @@ def reconcile_transaction(
                     explanation=(
                         f"Intended recipient '{intended_recipient}' shares no matching identifier "
                         f"tokens with proposed recipient '{proposed_recipient_name or 'N/A'}' "
-                        f"({proposed_upi_id or 'N/A'})."
+                        f"({proposed_upi_id or 'N/A'}). Verify recipient identity independently."
                     ),
                 )
             )
@@ -239,7 +261,7 @@ def reconcile_transaction(
                     ),
                 )
             )
-        if proposed_amount_inr is None:
+        if proposed_paise is None:
             missing_fields.append("proposed amount")
 
     if missing_fields:
@@ -284,28 +306,29 @@ def reconcile_transaction(
 
     has_high_or_conflict = any(
         m.category
-        in {
-            "direction_mismatch",
-            "amount_inconsistency",
-            "recipient_inconsistency",
-            "manipulation_signal",
-        }
+        in {"direction_mismatch", "amount_inconsistency", "recipient_inconsistency", "manipulation_signal"}
         for m in mismatches
     )
+    has_missing = any(m.rule_code == "MISSING_VERIFICATION_FIELDS" for m in mismatches)
     has_any_issue = len(mismatches) > 0
 
     if has_high_or_conflict:
         verdict = "mismatch_detected"
-    elif any(m.rule_code == "MISSING_VERIFICATION_FIELDS" for m in mismatches):
+        assessment_state: AssessmentState = "significant_discrepancy"
+    elif has_missing or intended_action == "unknown":
         verdict = "caution_incomplete"
+        assessment_state = "insufficient_information"
     elif has_any_issue:
         verdict = "verification_required"
+        assessment_state = "verification_recommended"
     else:
         verdict = "no_rule_conflict_detected"
+        assessment_state = "no_discrepancy_detected"
 
     return ReconciliationOutcome(
         mismatch_detected=has_high_or_conflict,
         mismatches=mismatches,
         overall_verdict=verdict,
+        assessment_state=assessment_state,
         safety_disclaimer=SAFETY_DISCLAIMER,
     )

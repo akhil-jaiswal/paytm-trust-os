@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = Field(default=25.0, gt=1.0, le=120.0)
 
     max_request_body_bytes: int = Field(default=262_144, ge=4096, le=2_097_152)
+    max_image_upload_bytes: int = Field(default=4_194_304, ge=65_536, le=10_485_760)
+    max_multipart_body_bytes: int = Field(default=5_242_880, ge=131_072, le=12_582_912)
     max_analysis_text_chars: int = Field(default=8000, ge=200, le=20000)
     rate_limit_per_minute: int = Field(default=60, ge=5, le=600)
     ai_rate_limit_per_minute: int = Field(default=15, ge=2, le=120)

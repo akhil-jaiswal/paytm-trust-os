@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useMotionSettings } from '../../context/motionState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import type {
@@ -33,6 +34,7 @@ export function IntentFirewallWorkspace({
   reconciliations,
   onReconciliationChanged,
 }: IntentFirewallWorkspaceProps) {
+  const { effectivelyPaused } = useMotionSettings();
   const linkedIntent = linkedAnalysis?.extracted_intent ?? null;
   const [intendedAction, setIntendedAction] = useState<IntendedAction>(
     linkedIntent?.intended_action ?? 'receive_refund',
@@ -135,12 +137,22 @@ export function IntentFirewallWorkspace({
     activeRec?.proposed_flow_type ?? proposedFlow,
   );
 
+  const mismatchCats = new Set((activeRec?.mismatches ?? []).map((m) => m.category));
+  const shieldToneClass =
+    activeRec === null
+      ? 'border-[#00BAF2]/45 bg-[#002970]/70 text-[#00BAF2]'
+      : activeRec.mismatch_detected
+        ? 'border-red-500/55 bg-red-500/20 text-red-300'
+        : activeRec.overall_verdict === 'no_rule_conflict_detected'
+          ? 'border-[#00BAF2]/50 bg-[#00BAF2]/18 text-[#00BAF2]'
+          : 'border-amber-400/55 bg-amber-500/18 text-amber-200';
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3 }}
+      transition={{ duration: 0.32 }}
       className="mx-auto w-full max-w-[1380px] space-y-6 px-4 pb-12 pt-6 sm:px-6 lg:px-8"
     >
       {/* Header + Simulation Banner */}
@@ -154,14 +166,99 @@ export function IntentFirewallWorkspace({
             Reconcile Intent Before Approving Payment
           </h2>
           <p className="mt-1 text-sm text-[#9FB0C7]">
-            Deterministic rules compare what you believe is happening against what the UPI prompt
-            actually executes.
+            Deterministic rules compare customer intent against proposed UPI execution using exact
+            decimal arithmetic.
           </p>
         </div>
 
         <div className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3.5 py-2 text-xs font-semibold text-amber-200">
           <AlertTriangle className="h-4 w-4 text-amber-400" />
           Simulation — No real money will move.
+        </div>
+      </div>
+
+      {/* Animated Security Barrier Comparison Strip */}
+      <div className="trust-glass-card rounded-2xl p-5">
+        <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-11">
+          <motion.div
+            initial={effectivelyPaused ? false : { opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.4 }}
+            className="rounded-xl border border-[#00BAF2]/30 bg-[#060D1C]/80 p-3.5 text-xs lg:col-span-4"
+          >
+            <p className="font-semibold uppercase tracking-wider text-[#00BAF2]">Customer Intent</p>
+            <div className="mt-2 space-y-1">
+              <p className={mismatchCats.has('direction_mismatch') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Direction: {intendedDirection} ({intendedAction.replace(/_/g, ' ')})
+              </p>
+              <p className={mismatchCats.has('amount_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Amount: INR {intendedAmount || 'Unstated'}
+              </p>
+              <p className={mismatchCats.has('recipient_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Counterparty: {intendedRecipient || 'Unstated'}
+              </p>
+            </div>
+          </motion.div>
+
+          {/* Animated Digital Shield Barrier */}
+          <div className="flex flex-col items-center justify-center gap-2 lg:col-span-3">
+            <div className="flex w-full items-center justify-center gap-2">
+              <div
+                className={`h-0.5 flex-1 ${
+                  activeRec?.mismatch_detected ? 'bg-red-500/60' : 'bg-[#00BAF2]/45'
+                }`}
+              />
+              <motion.div
+                key={activeRec?.id ?? 'initial-shield'}
+                initial={effectivelyPaused ? false : { scale: 0.84 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.3 }}
+                className={`flex h-16 w-16 items-center justify-center rounded-2xl border shadow-lg ${shieldToneClass}`}
+              >
+                {activeRec?.mismatch_detected ? (
+                  <ShieldAlert className="h-8 w-8" />
+                ) : (
+                  <ShieldCheck className="h-8 w-8" />
+                )}
+              </motion.div>
+              <div
+                className={`h-0.5 flex-1 ${
+                  activeRec?.mismatch_detected ? 'bg-red-500/60' : 'bg-[#00BAF2]/45'
+                }`}
+              />
+            </div>
+            <span className="text-center text-[11px] font-semibold uppercase tracking-wider text-[#F7FAFC]">
+              {activeRec
+                ? (activeRec.assessment_state ?? activeRec.overall_verdict).replace(/_/g, ' ')
+                : 'Ready to Reconcile'}
+            </span>
+          </div>
+
+          <motion.div
+            initial={effectivelyPaused ? false : { opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.4 }}
+            className={`rounded-xl border p-3.5 text-xs lg:col-span-4 ${
+              activeRec?.mismatch_detected
+                ? 'border-red-500/40 bg-red-950/20'
+                : 'border-white/15 bg-[#060D1C]/80'
+            }`}
+          >
+            <p className="font-semibold uppercase tracking-wider text-[#CBD5E1]">
+              Simulated Transaction
+            </p>
+            <div className="mt-2 space-y-1">
+              <p className={mismatchCats.has('direction_mismatch') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Flow: {proposedFlow.replace(/_/g, ' ')} ({isDebitFlow ? 'debit' : 'check'})
+              </p>
+              <p className={mismatchCats.has('amount_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Amount: INR {proposedAmount || 'Unstated'}
+              </p>
+              <p className={mismatchCats.has('recipient_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
+                Payee: {proposedRecipientName || 'Unstated'} ({proposedUpiId || 'N/A'})
+              </p>
+            </div>
+          </motion.div>
         </div>
       </div>
 
@@ -353,7 +450,6 @@ export function IntentFirewallWorkspace({
               </span>
             </div>
 
-            {/* UPI Sheet Preview */}
             <div className="mt-4 rounded-2xl border border-white/12 bg-[#060D1C]/90 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -391,7 +487,6 @@ export function IntentFirewallWorkspace({
               </div>
             </div>
 
-            {/* Firewall Deterministic Verdict */}
             {!activeRec ? (
               <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-5 text-center text-xs text-[#9FB0C7]">
                 Click <strong>Run Intent Firewall Check</strong> to evaluate deterministic safety rules
@@ -428,9 +523,12 @@ export function IntentFirewallWorkspace({
 
                 {activeRec.mismatches.length > 0 && (
                   <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                    {activeRec.mismatches.map((item) => (
-                      <li
+                    {activeRec.mismatches.map((item, idx) => (
+                      <motion.li
                         key={item.rule_code}
+                        initial={effectivelyPaused ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: idx * 0.06 }}
                         className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -446,7 +544,7 @@ export function IntentFirewallWorkspace({
                           </span>
                         </div>
                         <p className="mt-1 leading-relaxed text-[#9FB0C7]">{item.explanation}</p>
-                      </li>
+                      </motion.li>
                     ))}
                   </ul>
                 )}
@@ -454,7 +552,6 @@ export function IntentFirewallWorkspace({
             )}
           </div>
 
-          {/* Interactive Sandbox Decisions */}
           {activeRec?.id && (
             <div className="mt-5 border-t border-white/10 pt-4">
               <div className="flex items-center justify-between text-xs">

@@ -1,21 +1,23 @@
-# Architecture Overview — Paytm Trust OS (MASTER 01)
+# Architecture Overview — Paytm Trust OS (MASTER 02)
 
-## 1. Unified Application Shell
-- Single unified React + TypeScript + Vite SPA serving the approved dark-navy (`#060D1C`) cinematic dashboard immediately on load without login walls, marketing landing pages, or separate admin portals.
-- Persistent floating navigation bar switches seamlessly between `Dashboard`, `Analyses`, `Intent Firewall`, `Evidence`, `Alerts`, and `Resolution` while maintaining shared anonymous session state and background motion controls.
+## 1. Unified Application & Scrollable Cinematic Experience
+- Single unified React 19 + TypeScript + Vite SPA serving the preserved MASTER 01 dark-navy (`#060D1C`) cinematic hero immediately on load without login pages or separate marketing sites.
+- Extending below the first-screen hero, the Dashboard flows into five interactive viewport-replaying sections:
+  1. **Section 01 — The Intelligence Behind Trust**: 3D-projected Canvas particle Trust OS shield (`ParticleShield3D`) assembling from scattered 3D depth on viewport entry and resetting on exit.
+  2. **Section 02 — Multimodal Intelligence**: Animated convergence paths linking Messages, Screenshots, Voice, and Financial Context to the AI Core.
+  3. **Section 03 — Payment Intent Firewall**: Interactive split-screen demo wired to stateless `POST /api/v1/reconciliations/evaluate`.
+  4. **Section 04 — Evidence Intelligence**: Interactive SVG relationship graph (`EvidenceGraph`) connecting Evidence → Customer Intent → Transaction Context → Discrepancy → Guidance.
+  5. **Section 05 — Trust Across Every Decision**: Interactive 5-node orbital navigation ecosystem.
+- Lazy-loaded feature workspaces (`AnalysesWorkspace`, `IntentFirewallWorkspace`, `EvidenceWorkspace`, `AlertsWorkspace`, `ResolutionWorkspace`) keep the initial entry bundle compact (`~434 kB`, `~147 kB` gzip).
 
-## 2. Backend Intelligence Pipeline
-`Consent → Input Validation → Data Minimisation → AI Interpretation → Intent Extraction → Deterministic Reconciliation → Evidence & Guidance`
+## 2. Backend Service Modularity
+- `app/core/config.py` & `security.py`: Validated `pydantic-settings`, per-endpoint body size caps (`256 KB` JSON / `5 MB` multipart), sliding-window rate limits, and security headers.
+- `app/services/data_minimizer.py`: Text PII/credential scrubbing + Pillow EXIF/bomb-safe image sanitization.
+- `app/services/ai_provider.py`: Configurable `GeminiProvider` (`gemini-3.5-flash-lite`), bounded transient retries (`429`/`503`), timeouts (`25s`), usage token accounting, and strict Pydantic schema enforcement.
+- `app/services/reconciliation_engine.py`: Deterministic decimal/integer-paise reconciliation completely independent of AI inference.
+- `app/services/pipeline_orchestrator.py`: Coordinates all 11 stages and stage latency tracking.
 
-1. **Consent & Input Validation:** FastAPI + Pydantic v2 enforce explicit `consent_ai`, length limits (`10..8000` chars), and body size caps (`256 KB`).
-2. **Data Minimisation (`app/services/data_minimizer.py`):** Strips control characters and redacts OTP/UPI PIN/CVV tokens, card digits, bank account numbers, PAN, Aadhaar, and phone numbers prior to both Gemini API calls and PostgreSQL persistence.
-3. **AI Interpretation (`app/services/ai_provider.py`):** Uses `google-genai` (`GeminiProvider`) with randomized boundary tags (`<untrusted_evidence_*>`) to isolate untrusted evidence from system instructions, enforces `AI_TIMEOUT_SECONDS`, and validates structured JSON output against `ExtractedFinancialIntent`. Missing credentials or upstream failures return typed HTTP `502`/`503`/`504` errors cleanly.
-4. **Deterministic Reconciliation (`app/services/reconciliation_engine.py`):** Pure Python rule engine completely decoupled from AI calls. Evaluates direction conflicts, collect/mandate traps, amount discrepancies, recipient/VPA mismatches, ambiguous purpose, missing verification fields, and manipulation cues. Never treats zero findings as proof of safety.
-
-## 3. PostgreSQL Data Model & Metrics
-Managed via SQLAlchemy 2 and Alembic (`backend/alembic/versions/ac27bc9f73d1_initial_trust_os_schema.py`):
-- `workspace_sessions`: Stores SHA-256 hash of HttpOnly session cookie token and non-sensitive `workspace_code`.
-- `analyses`: Consent-based, minimized analysis records scoped to `session_id`.
-- `reconciliations`: Deterministic firewall verdicts and Interactive Payment Sandbox user decisions.
-- `risk_alerts`: Alerts derived strictly from flagged analyses or firewall mismatches.
-- `resolutions`: Editable drafts and outcome statuses that drive the Dashboard `Resolution Rate` (`resolved_cases / resolvable_cases * 100`, or `null` when `resolvable_cases == 0`).
+## 3. PostgreSQL Schema & Migrations
+- Managed via SQLAlchemy 2 (`app/models/trust.py`) and Alembic:
+  - `ac27bc9f73d1`: Initial MASTER 01 tables (`workspace_sessions`, `analyses`, `reconciliations`, `risk_alerts`, `resolutions`).
+  - `32608574fb2a`: MASTER 02 additions (`input_mode`, `detected_language`, `response_language`, `has_image`, `image_mime_type`, `image_sha256`, `token_usage`, `stage_timings_ms`, `user_confirmed_details`, `assessment_state`, and enriched alert metadata).

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AnalysesWorkspace } from '../components/workspaces/AnalysesWorkspace';
+import { MotionSettingsProvider } from '../context/MotionContext';
 import { ApiError, trustApi } from '../lib/api';
 
 describe('AnalysesWorkspace', () => {
@@ -18,21 +19,23 @@ describe('AnalysesWorkspace', () => {
       );
 
     render(
-      <AnalysesWorkspace
-        analyses={[]}
-        session={{
-          workspace_code: 'DEMO-99AA',
-          ai_configured: false,
-          ai_provider: 'gemini',
-          ai_model: 'gemini-3.5-flash-lite',
-          prototype_label: 'Prototype • AI Key Needed',
-          disclaimer: 'Independent hackathon prototype designed for the Paytm ecosystem.',
-        }}
-        onAnalysisCreated={vi.fn().mockResolvedValue(undefined)}
-        onAnalysisDeleted={vi.fn().mockResolvedValue(undefined)}
-        onSendToFirewall={vi.fn()}
-        onInspectEvidence={vi.fn()}
-      />,
+      <MotionSettingsProvider>
+        <AnalysesWorkspace
+          analyses={[]}
+          session={{
+            workspace_code: 'DEMO-99AA',
+            ai_configured: false,
+            ai_provider: 'gemini',
+            ai_model: 'gemini-3.5-flash-lite',
+            prototype_label: 'Prototype • AI Key Needed',
+            disclaimer: 'Independent hackathon prototype designed for the Paytm ecosystem.',
+          }}
+          onAnalysisCreated={vi.fn().mockResolvedValue(undefined)}
+          onAnalysisDeleted={vi.fn().mockResolvedValue(undefined)}
+          onSendToFirewall={vi.fn()}
+          onInspectEvidence={vi.fn()}
+        />
+      </MotionSettingsProvider>,
     );
 
     const user = userEvent.setup();

@@ -17,8 +17,16 @@ export type IntendedAction =
 
 export type IntendedDirection = 'outgoing' | 'incoming' | 'none' | 'unknown';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'uncertain';
+export type AssessmentState =
+  | 'significant_discrepancy'
+  | 'verification_recommended'
+  | 'insufficient_information'
+  | 'no_discrepancy_detected';
+export type UncertaintyStatus = 'clear' | 'partial' | 'insufficient';
 export type ProposedFlowType = 'pay_intent' | 'collect_request' | 'qr_scan' | 'mandate' | 'unknown';
+export type InputMode = 'text' | 'screenshot' | 'voice_transcript' | 'manual';
 export type LanguageCode = 'en' | 'hi' | 'hinglish' | 'kn';
+export type ResponseLanguage = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
 export type ChannelType = 'text' | 'conversation' | 'context';
 export type AlertSeverity = 'high' | 'medium' | 'low';
 export type AlertReviewStatus = 'unreviewed' | 'acknowledged' | 'escalated' | 'dismissed';
@@ -38,19 +46,50 @@ export interface ExtractedFinancialIntent {
   intended_action: IntendedAction;
   intended_direction: IntendedDirection;
   claimed_purpose: string;
+  expected_outcome?: string | null;
   stated_amount_inr: number | null;
   stated_counterparty: string | null;
   stated_upi_id: string | null;
+  detected_language?: string;
   urgency_pressure_detected: boolean;
   authority_impersonation_detected: boolean;
   secrecy_or_screen_share_detected: boolean;
+  observed_facts?: string[];
+  ai_interpretations?: string[];
   manipulation_tactics: string[];
   supporting_evidence_quotes: string[];
+  missing_information?: string[];
   uncertainty_notes: string[];
-  confidence_score: number;
+  uncertainty_status?: UncertaintyStatus;
+  confidence_score?: number;
   risk_level: RiskLevel;
+  assessment_state?: AssessmentState;
   verification_guidance: string[];
   summary: string;
+}
+
+export interface TokenUsage {
+  input_tokens: number | null;
+  output_tokens: number | null;
+  total_tokens: number | null;
+}
+
+export interface StageTimings {
+  validation_ms: number;
+  minimization_ms: number;
+  ai_inference_ms: number;
+  reconciliation_ms: number;
+  total_ms: number;
+}
+
+export interface UserConfirmedDetails {
+  confirmed_action?: IntendedAction | null;
+  confirmed_direction?: IntendedDirection | null;
+  confirmed_amount_inr?: number | null;
+  confirmed_recipient?: string | null;
+  confirmed_purpose?: string | null;
+  user_notes?: string | null;
+  confirmed_at?: string | null;
 }
 
 export interface MismatchItem {
@@ -94,6 +133,7 @@ export interface ReconciliationRecord {
     | 'verification_required'
     | 'caution_incomplete'
     | 'no_rule_conflict_detected';
+  assessment_state?: AssessmentState;
   safety_disclaimer: string;
   sandbox_user_decision: SandboxDecision | null;
   created_at: string | null;
@@ -102,16 +142,26 @@ export interface ReconciliationRecord {
 export interface AnalysisRecord {
   id: string | null;
   persisted: boolean;
+  input_mode?: InputMode;
   channel: ChannelType;
   language: LanguageCode;
+  detected_language?: string;
+  response_language?: ResponseLanguage;
   redaction_applied: boolean;
   redacted_fields: string[];
   input_excerpt: string;
+  has_image?: boolean;
+  image_mime_type?: string | null;
+  image_sha256?: string | null;
   ai_provider: string;
   ai_model: string;
   ai_latency_ms: number;
+  token_usage?: TokenUsage | null;
+  stage_timings_ms?: StageTimings | null;
   extracted_intent: ExtractedFinancialIntent;
+  user_confirmed_details?: UserConfirmedDetails | null;
   risk_level: RiskLevel;
+  assessment_state?: AssessmentState;
   flagged: boolean;
   reconciliation: ReconciliationRecord | null;
   created_at: string;
@@ -122,8 +172,11 @@ export interface RiskAlert {
   analysis_id: string | null;
   reconciliation_id: string | null;
   severity: AlertSeverity;
+  discrepancy_category?: string;
   title: string;
   summary: string;
+  evidence_reference?: string | null;
+  verification_guidance?: string[];
   review_status: AlertReviewStatus;
   created_at: string;
   updated_at: string;
@@ -164,7 +217,22 @@ export interface SessionStatus {
 export interface AnalyzeTextPayload {
   text: string;
   channel: ChannelType;
+  input_mode?: InputMode;
   language: LanguageCode;
+  response_language?: ResponseLanguage;
+  consent_ai: boolean;
+  consent_persist: boolean;
+  proposed_transaction?: ProposedTransactionInput | null;
+}
+
+export interface AnalyzeMultimodalPayload {
+  text: string;
+  screenshot: File | null;
+  synthetic_screenshot_confirmed: boolean;
+  input_mode: InputMode;
+  channel: ChannelType;
+  language: LanguageCode;
+  response_language: ResponseLanguage;
   consent_ai: boolean;
   consent_persist: boolean;
   proposed_transaction?: ProposedTransactionInput | null;

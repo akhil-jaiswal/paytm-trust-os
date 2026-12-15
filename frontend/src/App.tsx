@@ -4,16 +4,32 @@ import { AnimatePresence } from 'motion/react';
 import { CinematicBackground } from './components/CinematicBackground';
 import { DashboardHero } from './components/DashboardHero';
 import { TopNav } from './components/TopNav';
-import { AlertsWorkspace } from './components/workspaces/AlertsWorkspace';
-import { AnalysesWorkspace } from './components/workspaces/AnalysesWorkspace';
-import { IntentFirewallWorkspace } from './components/workspaces/IntentFirewallWorkspace';
-import { ResolutionWorkspace } from './components/workspaces/ResolutionWorkspace';
-
+const AnalysesWorkspace = lazy(() =>
+  import('./components/workspaces/AnalysesWorkspace').then((m) => ({
+    default: m.AnalysesWorkspace,
+  })),
+);
+const IntentFirewallWorkspace = lazy(() =>
+  import('./components/workspaces/IntentFirewallWorkspace').then((m) => ({
+    default: m.IntentFirewallWorkspace,
+  })),
+);
+const AlertsWorkspace = lazy(() =>
+  import('./components/workspaces/AlertsWorkspace').then((m) => ({
+    default: m.AlertsWorkspace,
+  })),
+);
+const ResolutionWorkspace = lazy(() =>
+  import('./components/workspaces/ResolutionWorkspace').then((m) => ({
+    default: m.ResolutionWorkspace,
+  })),
+);
 const EvidenceWorkspace = lazy(() =>
   import('./components/workspaces/EvidenceWorkspace').then((m) => ({
     default: m.EvidenceWorkspace,
   })),
 );
+
 import { MotionSettingsProvider } from './context/MotionContext';
 import { useMotionSettings } from './context/motionState';
 import { ApiError, trustApi } from './lib/api';
@@ -26,6 +42,12 @@ import type {
   RiskAlert,
   SessionStatus,
 } from './types/trust';
+
+const WorkspaceFallback = (
+  <div className="mx-auto max-w-[1380px] px-6 py-16 text-center text-sm text-[#9FB0C7]">
+    Loading Trust OS workspace...
+  </div>
+);
 
 function TrustOSApplication() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -108,6 +130,9 @@ function TrustOSApplication() {
   const handleSelectTab = (tab: NavTab) => {
     if (tab === 'dashboard') {
       triggerDashboardReplay();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
     setActiveTab(tab);
   };
@@ -125,6 +150,12 @@ function TrustOSApplication() {
     setFirewallAnalysis(null);
     setEvidenceAnalysis(null);
     await refreshWorkspace();
+  };
+
+  const handleOpenAnalysisFromAlert = (analysisId: string) => {
+    const found = analyses.find((a) => a.id === analysisId) ?? null;
+    if (found) setEvidenceAnalysis(found);
+    handleSelectTab('evidence');
   };
 
   return (
@@ -169,76 +200,77 @@ function TrustOSApplication() {
             <DashboardHero
               key="dashboard"
               stats={stats}
+              analyses={analyses}
               loading={loadingInitial}
               onNavigate={handleSelectTab}
             />
           )}
 
           {activeTab === 'analyses' && (
-            <AnalysesWorkspace
-              key="analyses"
-              analyses={analyses}
-              session={session}
-              onAnalysisCreated={async () => {
-                await refreshWorkspace();
-              }}
-              onAnalysisDeleted={async () => {
-                await refreshWorkspace();
-              }}
-              onSendToFirewall={(record) => {
-                setFirewallAnalysis(record);
-                handleSelectTab('intent-firewall');
-              }}
-              onInspectEvidence={(record) => {
-                setEvidenceAnalysis(record);
-                handleSelectTab('evidence');
-              }}
-            />
+            <Suspense key="analyses" fallback={WorkspaceFallback}>
+              <AnalysesWorkspace
+                analyses={analyses}
+                session={session}
+                onAnalysisCreated={async () => {
+                  await refreshWorkspace();
+                }}
+                onAnalysisDeleted={async () => {
+                  await refreshWorkspace();
+                }}
+                onSendToFirewall={(record) => {
+                  setFirewallAnalysis(record);
+                  handleSelectTab('intent-firewall');
+                }}
+                onInspectEvidence={(record) => {
+                  setEvidenceAnalysis(record);
+                  handleSelectTab('evidence');
+                }}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'intent-firewall' && (
-            <IntentFirewallWorkspace
-              key={`intent-firewall-${firewallAnalysis?.id ?? 'default'}`}
-              linkedAnalysis={firewallAnalysis}
-              reconciliations={reconciliations}
-              onReconciliationChanged={refreshWorkspace}
-            />
+            <Suspense key={`intent-firewall-${firewallAnalysis?.id ?? 'default'}`} fallback={WorkspaceFallback}>
+              <IntentFirewallWorkspace
+                linkedAnalysis={firewallAnalysis}
+                reconciliations={reconciliations}
+                onReconciliationChanged={refreshWorkspace}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'evidence' && (
-            <Suspense
-              key="evidence"
-              fallback={
-                <div className="mx-auto max-w-[1380px] px-6 py-16 text-center text-sm text-[#9FB0C7]">
-                  Loading session evidence telemetry...
-                </div>
-              }
-            >
+            <Suspense key="evidence" fallback={WorkspaceFallback}>
               <EvidenceWorkspace
+                key={evidenceAnalysis?.id ?? 'evidence-default'}
                 analyses={analyses}
                 selectedAnalysis={evidenceAnalysis}
                 stats={stats}
                 onSelectAnalysis={setEvidenceAnalysis}
+                onAnalysisConfirmed={refreshWorkspace}
                 onNavigate={handleSelectTab}
               />
             </Suspense>
           )}
 
           {activeTab === 'alerts' && (
-            <AlertsWorkspace
-              key="alerts"
-              alerts={alerts}
-              onAlertUpdated={refreshWorkspace}
-              onNavigate={handleSelectTab}
-            />
+            <Suspense key="alerts" fallback={WorkspaceFallback}>
+              <AlertsWorkspace
+                alerts={alerts}
+                onAlertUpdated={refreshWorkspace}
+                onOpenAnalysis={handleOpenAnalysisFromAlert}
+                onNavigate={handleSelectTab}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'resolution' && (
-            <ResolutionWorkspace
-              key="resolution"
-              resolutions={resolutions}
-              onResolutionsChanged={refreshWorkspace}
-            />
+            <Suspense key="resolution" fallback={WorkspaceFallback}>
+              <ResolutionWorkspace
+                resolutions={resolutions}
+                onResolutionsChanged={refreshWorkspace}
+              />
+            </Suspense>
           )}
         </AnimatePresence>
       </main>

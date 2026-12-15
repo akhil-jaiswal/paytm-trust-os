@@ -17,6 +17,7 @@ from app.models.trust import (
     WorkspaceSession,
 )
 from app.schemas.trust import (
+    AssessmentState,
     ExtractedFinancialIntent,
     MismatchItem,
     ReconcileRequest,
@@ -26,6 +27,16 @@ from app.schemas.trust import (
 from app.services.reconciliation_engine import SAFETY_DISCLAIMER, reconcile_transaction
 
 router = APIRouter(prefix="/api/v1/reconciliations", tags=["reconciliations"])
+
+
+def _derive_assessment_state(verdict: str, mismatch_detected: bool) -> AssessmentState:
+    if mismatch_detected or verdict == "mismatch_detected":
+        return "significant_discrepancy"
+    if verdict == "caution_incomplete":
+        return "insufficient_information"
+    if verdict == "verification_required":
+        return "verification_recommended"
+    return "no_discrepancy_detected"
 
 
 def _to_reconciliation_response(rec: ReconciliationRecord) -> ReconciliationResponse:
@@ -46,9 +57,51 @@ def _to_reconciliation_response(rec: ReconciliationRecord) -> ReconciliationResp
         mismatch_detected=rec.mismatch_detected,
         mismatches=[MismatchItem.model_validate(item) for item in rec.mismatches],
         overall_verdict=rec.overall_verdict,  # type: ignore[arg-type]
+        assessment_state=_derive_assessment_state(rec.overall_verdict, rec.mismatch_detected),
         safety_disclaimer=SAFETY_DISCLAIMER,
         sandbox_user_decision=rec.sandbox_user_decision,  # type: ignore[arg-type]
         created_at=rec.created_at,
+    )
+
+
+@router.post("/evaluate", response_model=ReconciliationResponse)
+def preview_reconciliation(
+    payload: ReconcileRequest,
+    _session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+) -> ReconciliationResponse:
+    """Stateless deterministic preview used by interactive Dashboard simulations without altering metrics."""
+    outcome = reconcile_transaction(
+        intended_action=payload.intended_action,
+        intended_direction=payload.intended_direction,
+        intended_amount_inr=payload.intended_amount_inr,
+        intended_recipient=payload.intended_recipient,
+        proposed_flow_type=payload.proposed_flow_type,
+        proposed_amount_inr=payload.proposed_amount_inr,
+        proposed_recipient_name=payload.proposed_recipient_name,
+        proposed_upi_id=payload.proposed_upi_id,
+        proposed_note=payload.proposed_note,
+        extracted_intent=None,
+        context_notes=payload.context_notes,
+    )
+    return ReconciliationResponse(
+        id=None,
+        analysis_id=None,
+        intended_action=payload.intended_action,
+        intended_direction=payload.intended_direction,
+        intended_amount_inr=payload.intended_amount_inr,
+        intended_recipient=payload.intended_recipient,
+        proposed_flow_type=payload.proposed_flow_type,
+        proposed_amount_inr=payload.proposed_amount_inr,
+        proposed_recipient_name=payload.proposed_recipient_name,
+        proposed_upi_id=payload.proposed_upi_id,
+        proposed_note=payload.proposed_note,
+        mismatch_detected=outcome.mismatch_detected,
+        mismatches=outcome.mismatches,
+        overall_verdict=outcome.overall_verdict,  # type: ignore[arg-type]
+        assessment_state=outcome.assessment_state,
+        safety_disclaimer=outcome.safety_disclaimer,
+        sandbox_user_decision=None,
+        created_at=None,
     )
 
 
@@ -115,14 +168,29 @@ def run_reconciliation(
 
     if outcome.mismatch_detected:
         top_titles = "; ".join(m.title for m in outcome.mismatches[:2])
+        first_category = outcome.mismatches[0].category if outcome.mismatches else "general_risk"
+        guidance = (
+            extracted_intent.verification_guidance
+            if extracted_intent is not None
+            else [
+                "Verify payment direction (Pay vs Collect) before entering any PIN.",
+                "Confirm the exact amount and recipient identity via official channels.",
+            ]
+        )
         db.add(
             RiskAlert(
                 session_id=session.id,
                 analysis_id=linked_analysis.id if linked_analysis else None,
                 reconciliation_id=rec.id,
                 severity="high",
+                discrepancy_category=first_category,
                 title="Intent Firewall Mismatch Detected",
                 summary=top_titles,
+                evidence_reference=(
+                    f"Proposed {payload.proposed_flow_type.replace('_', ' ')} to "
+                    f"{payload.proposed_upi_id or 'N/A'}"
+                ),
+                verification_guidance=guidance,
                 review_status="unreviewed",
             )
         )

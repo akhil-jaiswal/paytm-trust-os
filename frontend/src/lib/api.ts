@@ -2,6 +2,7 @@ import type {
   AlertReviewStatus,
   AlertSeverity,
   AnalysisRecord,
+  AnalyzeMultimodalPayload,
   AnalyzeTextPayload,
   DashboardStats,
   ReconcilePayload,
@@ -11,6 +12,7 @@ import type {
   RiskAlert,
   SandboxDecision,
   SessionStatus,
+  UserConfirmedDetails,
 } from '../types/trust';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -31,13 +33,14 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${path}`;
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(url, {
       ...init,
       credentials: 'include',
       headers: {
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(!isFormData && init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {}),
       },
     });
@@ -81,6 +84,32 @@ export const trustApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  analyzeMultimodal: (payload: AnalyzeMultimodalPayload) => {
+    const form = new FormData();
+    form.append('text', payload.text);
+    form.append('input_mode', payload.input_mode);
+    form.append('channel', payload.channel);
+    form.append('language', payload.language);
+    form.append('response_language', payload.response_language);
+    form.append('consent_ai', String(payload.consent_ai));
+    form.append('consent_persist', String(payload.consent_persist));
+    form.append('synthetic_screenshot_confirmed', String(payload.synthetic_screenshot_confirmed));
+    if (payload.proposed_transaction) {
+      form.append('proposed_transaction_json', JSON.stringify(payload.proposed_transaction));
+    }
+    if (payload.screenshot) {
+      form.append('screenshot', payload.screenshot);
+    }
+    return request<AnalysisRecord>('/api/v1/analyses/multimodal', {
+      method: 'POST',
+      body: form,
+    });
+  },
+  confirmAnalysisDetails: (id: string, details: UserConfirmedDetails) =>
+    request<AnalysisRecord>(`/api/v1/analyses/${id}/confirm`, {
+      method: 'PATCH',
+      body: JSON.stringify(details),
+    }),
   listAnalyses: (params?: { search?: string; risk_level?: string }) => {
     const qs = new URLSearchParams();
     if (params?.search) qs.set('search', params.search);
@@ -92,6 +121,11 @@ export const trustApi = {
     request<void>(`/api/v1/analyses/${id}`, { method: 'DELETE' }),
   getAnalysisExportUrl: (id: string) => `${API_BASE}/api/v1/analyses/${id}/export`,
 
+  evaluateReconciliationStateless: (payload: ReconcilePayload) =>
+    request<ReconciliationRecord>('/api/v1/reconciliations/evaluate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   runReconciliation: (payload: ReconcilePayload) =>
     request<ReconciliationRecord>('/api/v1/reconciliations', {
       method: 'POST',

@@ -24,7 +24,11 @@ app = FastAPI(
     description="Paytm Trust OS — AI Fintech Decision Protection Prototype API (MASTER 01)",
 )
 
-app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
+app.add_middleware(
+    RequestSizeLimitMiddleware,
+    max_bytes=settings.max_request_body_bytes,
+    max_multipart_bytes=settings.max_multipart_body_bytes,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

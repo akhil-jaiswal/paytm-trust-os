@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for AI structured intent extraction, reconciliation, and API endpoints."""
+"""Strict Pydantic v2 schemas for multimodal AI intent extraction, reconciliation, and API endpoints."""
 
 from datetime import datetime
 from typing import Literal
@@ -17,8 +17,17 @@ IntendedAction = Literal[
 ]
 IntendedDirection = Literal["outgoing", "incoming", "none", "unknown"]
 RiskLevel = Literal["low", "medium", "high", "uncertain"]
+AssessmentState = Literal[
+    "significant_discrepancy",
+    "verification_recommended",
+    "insufficient_information",
+    "no_discrepancy_detected",
+]
+UncertaintyStatus = Literal["clear", "partial", "insufficient"]
 ProposedFlowType = Literal["pay_intent", "collect_request", "qr_scan", "mandate", "unknown"]
+InputMode = Literal["text", "screenshot", "voice_transcript", "manual"]
 LanguageCode = Literal["en", "hi", "hinglish", "kn"]
+ResponseLanguage = Literal["auto", "en", "hi", "hinglish", "kn"]
 ChannelType = Literal["text", "conversation", "context"]
 AlertSeverity = Literal["high", "medium", "low"]
 AlertReviewStatus = Literal["unreviewed", "acknowledged", "escalated", "dismissed"]
@@ -33,29 +42,68 @@ SandboxDecision = Literal["paused_to_verify", "cancelled_payment", "proceeded_in
 
 
 class ExtractedFinancialIntent(BaseModel):
-    """Structured financial intent & manipulation evidence schema validated from AI output."""
+    """Structured financial intent & evidence-grounded AI assessment schema."""
 
     model_config = ConfigDict(extra="forbid")
 
     intended_action: IntendedAction
     intended_direction: IntendedDirection
     claimed_purpose: str = Field(min_length=2, max_length=300)
+    expected_outcome: str | None = Field(default=None, max_length=300)
     stated_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
     stated_counterparty: str | None = Field(default=None, max_length=160)
     stated_upi_id: str | None = Field(default=None, max_length=160)
 
+    detected_language: str = Field(default="en", max_length=32)
     urgency_pressure_detected: bool
     authority_impersonation_detected: bool
     secrecy_or_screen_share_detected: bool
 
+    observed_facts: list[str] = Field(default_factory=list, max_length=8)
+    ai_interpretations: list[str] = Field(default_factory=list, max_length=8)
     manipulation_tactics: list[str] = Field(default_factory=list, max_length=8)
     supporting_evidence_quotes: list[str] = Field(default_factory=list, max_length=6)
+    missing_information: list[str] = Field(default_factory=list, max_length=8)
     uncertainty_notes: list[str] = Field(default_factory=list, max_length=6)
+    uncertainty_status: UncertaintyStatus = "partial"
 
-    confidence_score: float = Field(ge=0.0, le=1.0)
+    confidence_score: float = Field(default=0.5, ge=0.0, le=1.0)
     risk_level: RiskLevel
+    assessment_state: AssessmentState = "verification_recommended"
     verification_guidance: list[str] = Field(min_length=1, max_length=6)
     summary: str = Field(min_length=8, max_length=600)
+
+
+class TokenUsage(BaseModel):
+    """Measured token counts from the AI provider when available."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+
+
+class StageTimings(BaseModel):
+    """Measured pipeline stage latencies in milliseconds."""
+
+    validation_ms: int = 0
+    minimization_ms: int = 0
+    ai_inference_ms: int = 0
+    reconciliation_ms: int = 0
+    total_ms: int = 0
+
+
+class UserConfirmedDetails(BaseModel):
+    """User-confirmed corrections or clarifications recorded in Evidence Intelligence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed_action: IntendedAction | None = None
+    confirmed_direction: IntendedDirection | None = None
+    confirmed_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
+    confirmed_recipient: str | None = Field(default=None, max_length=160)
+    confirmed_purpose: str | None = Field(default=None, max_length=300)
+    user_notes: str | None = Field(default=None, max_length=600)
+    confirmed_at: datetime | None = None
 
 
 class ProposedTransactionInput(BaseModel):
@@ -71,13 +119,15 @@ class ProposedTransactionInput(BaseModel):
 
 
 class AnalyzeTextRequest(BaseModel):
-    """Request payload for consent-governed text/context AI intent analysis."""
+    """Request payload for consent-governed text/voice/manual AI intent analysis."""
 
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=10, max_length=8000)
     channel: ChannelType = "text"
+    input_mode: InputMode = "text"
     language: LanguageCode = "en"
+    response_language: ResponseLanguage = "auto"
     consent_ai: bool
     consent_persist: bool = True
     proposed_transaction: ProposedTransactionInput | None = None
@@ -130,6 +180,7 @@ class ReconciliationResponse(BaseModel):
         "caution_incomplete",
         "no_rule_conflict_detected",
     ]
+    assessment_state: AssessmentState = "verification_recommended"
     safety_disclaimer: str
     sandbox_user_decision: SandboxDecision | None = None
     created_at: datetime | None = None
@@ -161,20 +212,30 @@ class SandboxDecisionUpdate(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    """Response returned after genuine AI intent analysis."""
+    """Response returned after genuine multimodal/text AI intent analysis."""
 
     id: UUID | None = None
     persisted: bool
+    input_mode: InputMode = "text"
     channel: ChannelType
     language: LanguageCode
+    detected_language: str = "en"
+    response_language: ResponseLanguage = "auto"
     redaction_applied: bool
     redacted_fields: list[str]
     input_excerpt: str
+    has_image: bool = False
+    image_mime_type: str | None = None
+    image_sha256: str | None = None
     ai_provider: str
     ai_model: str
     ai_latency_ms: int
+    token_usage: TokenUsage | None = None
+    stage_timings_ms: StageTimings | None = None
     extracted_intent: ExtractedFinancialIntent
+    user_confirmed_details: UserConfirmedDetails | None = None
     risk_level: RiskLevel
+    assessment_state: AssessmentState
     flagged: bool
     reconciliation: ReconciliationResponse | None = None
     created_at: datetime
@@ -187,8 +248,11 @@ class AlertResponse(BaseModel):
     analysis_id: UUID | None
     reconciliation_id: UUID | None
     severity: AlertSeverity
+    discrepancy_category: str = "general_risk"
     title: str
     summary: str
+    evidence_reference: str | None = None
+    verification_guidance: list[str] = Field(default_factory=list)
     review_status: AlertReviewStatus
     created_at: datetime
     updated_at: datetime

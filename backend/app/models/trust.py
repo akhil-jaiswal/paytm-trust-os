@@ -37,29 +37,38 @@ class WorkspaceSession(Base):
 
 
 class AnalysisRecord(Base):
-    """Consent-governed, data-minimized AI intent analysis record."""
+    """Consent-governed, data-minimized multimodal AI intent analysis record."""
 
     __tablename__ = "analyses"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspace_sessions.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("workspace_sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    input_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="text")
     channel: Mapped[str] = mapped_column(String(32), nullable=False, default="text")
     language: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
+    detected_language: Mapped[str] = mapped_column(String(32), nullable=False, default="en")
+    response_language: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
     consent_ai: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     consent_persist: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     redaction_applied: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     redacted_fields: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     input_excerpt: Mapped[str] = mapped_column(Text, nullable=False)
+    has_image: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    image_mime_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    image_sha256: Mapped[str | None] = mapped_column(String(32), nullable=True)
     ai_provider: Mapped[str] = mapped_column(String(32), nullable=False)
     ai_model: Mapped[str] = mapped_column(String(64), nullable=False)
     ai_latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_usage: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    stage_timings_ms: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     extracted_intent: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    user_confirmed_details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     risk_level: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    assessment_state: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="verification_recommended", index=True
+    )
     flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -74,16 +83,10 @@ class ReconciliationRecord(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspace_sessions.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("workspace_sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
     analysis_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("analyses.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
+        UUID(as_uuid=True), ForeignKey("analyses.id", ondelete="SET NULL"), nullable=True, index=True
     )
     intended_action: Mapped[str] = mapped_column(String(32), nullable=False)
     intended_direction: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -113,10 +116,7 @@ class RiskAlert(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspace_sessions.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("workspace_sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
     analysis_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("analyses.id", ondelete="CASCADE"), nullable=True
@@ -125,8 +125,11 @@ class RiskAlert(Base):
         UUID(as_uuid=True), ForeignKey("reconciliations.id", ondelete="CASCADE"), nullable=True
     )
     severity: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    discrepancy_category: Mapped[str] = mapped_column(String(64), nullable=False, default="general_risk")
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_guidance: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     review_status: Mapped[str] = mapped_column(String(24), nullable=False, default="unreviewed", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -143,10 +146,7 @@ class ResolutionCase(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("workspace_sessions.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
+        UUID(as_uuid=True), ForeignKey("workspace_sessions.id", ondelete="CASCADE"), index=True, nullable=False
     )
     analysis_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("analyses.id", ondelete="SET NULL"), nullable=True

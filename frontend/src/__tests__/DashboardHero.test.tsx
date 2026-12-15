@@ -11,6 +11,7 @@ describe('DashboardHero', () => {
       <MotionSettingsProvider>
         <DashboardHero
           loading={false}
+          analyses={[]}
           onNavigate={onNavigate}
           stats={{
             workspace_code: 'DEMO-1A2B',
@@ -45,10 +46,10 @@ describe('DashboardHero', () => {
     expect(screen.getByTestId('stat-resolution-rate')).toHaveTextContent('—');
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /New Analysis/i }));
+    await user.click(screen.getByRole('button', { name: /^New Analysis$/i }));
     expect(onNavigate).toHaveBeenCalledWith('analyses');
 
-    await user.click(screen.getByRole('button', { name: /View Live Demo/i }));
+    await user.click(screen.getByRole('button', { name: /^View Live Demo$/i }));
     expect(onNavigate).toHaveBeenCalledWith('intent-firewall');
   });
 });

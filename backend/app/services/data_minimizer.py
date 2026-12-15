@@ -1,7 +1,13 @@
-"""Data minimization and credential redaction prior to AI inference or persistence."""
+"""Data minimization, credential redaction, and safe screenshot decoding/metadata stripping."""
 
+import hashlib
+import io
 import re
 from dataclasses import dataclass
+
+from PIL import Image, UnidentifiedImageError
+
+Image.MAX_IMAGE_PIXELS = 16_000_000
 
 _SECRET_KEYWORD_PATTERN = re.compile(
     r"(?i)\b(otp|pin|mpin|upi\s*pin|atm\s*pin|cvv|cvc|passcode|password)\b(\s*(?:is|:|=|-|code)?\s*)(\d{3,8})\b"
@@ -14,6 +20,22 @@ _ACCOUNT_PATTERN = re.compile(
 )
 _PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)")
 
+_ALLOWED_PIL_FORMATS: dict[str, str] = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "WEBP": "image/webp",
+}
+
+
+class ImageValidationError(Exception):
+    """Typed failure during screenshot validation or safe decoding."""
+
+    def __init__(self, *, status_code: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+
 
 @dataclass(frozen=True)
 class MinimizedInput:
@@ -23,6 +45,17 @@ class MinimizedInput:
     excerpt: str
     redaction_applied: bool
     redacted_fields: list[str]
+
+
+@dataclass(frozen=True)
+class SanitizedImage:
+    """Validated, metadata-stripped screenshot bytes ready for multimodal inference."""
+
+    clean_bytes: bytes
+    mime_type: str
+    width: int
+    height: int
+    sha256_prefix: str
 
 
 def minimize_input_text(raw_text: str, max_excerpt_chars: int = 500) -> MinimizedInput:
@@ -69,4 +102,88 @@ def minimize_input_text(raw_text: str, max_excerpt_chars: int = 500) -> Minimize
         excerpt=excerpt,
         redaction_applied=len(redacted_categories) > 0,
         redacted_fields=redacted_categories,
+    )
+
+
+def sanitize_uploaded_image(
+    raw_bytes: bytes,
+    declared_mime: str | None = None,
+    max_bytes: int = 4_194_304,
+) -> SanitizedImage:
+    """Decode, validate magic bytes/format, bound dimensions, and strip EXIF metadata."""
+    if not raw_bytes:
+        raise ImageValidationError(
+            status_code=400,
+            code="EMPTY_IMAGE",
+            message="Uploaded screenshot file is empty.",
+        )
+
+    if len(raw_bytes) > max_bytes:
+        raise ImageValidationError(
+            status_code=413,
+            code="IMAGE_TOO_LARGE",
+            message=f"Screenshot exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).",
+        )
+
+    if declared_mime and declared_mime.lower() not in {"image/png", "image/jpeg", "image/jpg", "image/webp"}:
+        raise ImageValidationError(
+            status_code=415,
+            code="UNSUPPORTED_IMAGE_MIME",
+            message="Only PNG, JPEG, and WebP screenshots are supported.",
+        )
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as probe:
+            fmt = (probe.format or "").upper()
+            probe.verify()
+    except Image.DecompressionBombError as exc:
+        raise ImageValidationError(
+            status_code=413,
+            code="IMAGE_DIMENSIONS_TOO_LARGE",
+            message="Screenshot pixel dimensions exceed safe decoding limits.",
+        ) from exc
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ImageValidationError(
+            status_code=400,
+            code="INVALID_IMAGE",
+            message="Uploaded file could not be decoded as a valid PNG, JPEG, or WebP image.",
+        ) from exc
+
+    if fmt not in _ALLOWED_PIL_FORMATS:
+        raise ImageValidationError(
+            status_code=415,
+            code="UNSUPPORTED_IMAGE_FORMAT",
+            message=f"Decoded image format '{fmt or 'unknown'}' is not permitted. Use PNG, JPEG, or WebP.",
+        )
+
+    canonical_mime = _ALLOWED_PIL_FORMATS[fmt]
+
+    with Image.open(io.BytesIO(raw_bytes)) as decoded:
+        decoded.load()
+        if max(decoded.size) > 2048:
+            decoded.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+
+        target_mode = "RGBA" if fmt in {"PNG", "WEBP"} and decoded.mode in {"RGBA", "LA", "P"} else "RGB"
+        converted = decoded.convert(target_mode)
+        # Copy pixel buffer into a fresh image to drop EXIF/XMP/ICC metadata completely
+        clean_canvas = Image.frombytes(converted.mode, converted.size, converted.tobytes())
+
+        out_buf = io.BytesIO()
+        if fmt == "PNG":
+            clean_canvas.save(out_buf, format="PNG", optimize=True)
+        elif fmt == "WEBP":
+            clean_canvas.save(out_buf, format="WEBP", quality=88)
+        else:
+            clean_canvas.save(out_buf, format="JPEG", quality=88)
+
+        clean_bytes = out_buf.getvalue()
+        width, height = clean_canvas.size
+
+    digest = hashlib.sha256(clean_bytes).hexdigest()[:16]
+    return SanitizedImage(
+        clean_bytes=clean_bytes,
+        mime_type=canonical_mime,
+        width=width,
+        height=height,
+        sha256_prefix=digest,
     )

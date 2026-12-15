@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { IntentFirewallWorkspace } from '../components/workspaces/IntentFirewallWorkspace';
+import { MotionSettingsProvider } from '../context/MotionContext';
 import { trustApi } from '../lib/api';
 
 describe('IntentFirewallWorkspace', () => {
@@ -37,11 +38,13 @@ describe('IntentFirewallWorkspace', () => {
 
     const onChanged = vi.fn().mockResolvedValue(undefined);
     render(
-      <IntentFirewallWorkspace
-        linkedAnalysis={null}
-        reconciliations={[]}
-        onReconciliationChanged={onChanged}
-      />,
+      <MotionSettingsProvider>
+        <IntentFirewallWorkspace
+          linkedAnalysis={null}
+          reconciliations={[]}
+          onReconciliationChanged={onChanged}
+        />
+      </MotionSettingsProvider>,
     );
 
     expect(screen.getByText('Simulation — No real money will move.')).toBeInTheDocument();
