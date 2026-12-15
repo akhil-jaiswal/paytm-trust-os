@@ -16,7 +16,7 @@ describe('TopNav and Global Motion Control', () => {
             workspace_code: 'DEMO-42F9',
             ai_configured: false,
             ai_provider: 'gemini',
-            ai_model: 'gemini-2.5-flash',
+            ai_model: 'gemini-3.5-flash-lite',
             prototype_label: 'Prototype • AI Key Needed',
             disclaimer: 'Independent hackathon prototype designed for the Paytm ecosystem.',
           }}

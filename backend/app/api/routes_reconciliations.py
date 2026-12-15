@@ -156,6 +156,8 @@ def run_reconciliation(
                     status="open",
                 )
             )
+        elif existing_case.reconciliation_id is None:
+            existing_case.reconciliation_id = rec.id
 
     db.commit()
     db.refresh(rec)
@@ -208,6 +210,13 @@ def update_sandbox_decision(
                 ResolutionCase.reconciliation_id == rec.id,
             )
         )
+        if linked_case is None and rec.analysis_id is not None:
+            linked_case = db.scalar(
+                select(ResolutionCase).where(
+                    ResolutionCase.session_id == session.id,
+                    ResolutionCase.analysis_id == rec.analysis_id,
+                )
+            )
         if linked_case and linked_case.status == "open":
             linked_case.status = "avoided_unsafe_payment"
 

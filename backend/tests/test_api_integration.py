@@ -17,7 +17,7 @@ class FakeSuccessAIProvider:
     ) -> AIAnalysisResult:
         return AIAnalysisResult(
             provider="gemini",
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             latency_ms=142,
             extracted_intent=ExtractedFinancialIntent(
                 intended_action="receive_refund",
@@ -213,3 +213,48 @@ def test_request_size_limit_enforced(client_factory) -> None:
         headers={"Content-Type": "application/json"},
     )
     assert resp.status_code == 413
+
+
+def test_separate_linked_reconciliation_updates_resolution_on_sandbox_decision(client_factory) -> None:
+    client = client_factory()
+    app.dependency_overrides[get_ai_provider] = lambda: FakeSuccessAIProvider()
+
+    analysis_resp = client.post(
+        "/api/v1/analyses",
+        json={
+            "text": "Buyer says click approve on INR 2500 collect request to receive refund.",
+            "channel": "conversation",
+            "language": "en",
+            "consent_ai": True,
+            "consent_persist": True,
+        },
+    )
+    assert analysis_resp.status_code == 201
+    analysis_id = analysis_resp.json()["id"]
+
+    recon_resp = client.post(
+        "/api/v1/reconciliations",
+        json={
+            "analysis_id": analysis_id,
+            "intended_action": "receive_refund",
+            "intended_direction": "incoming",
+            "intended_amount_inr": 2500.0,
+            "intended_recipient": "Buyer",
+            "proposed_flow_type": "collect_request",
+            "proposed_amount_inr": 2500.0,
+            "proposed_recipient_name": "Vikram S",
+            "proposed_upi_id": "vikram@okaxis",
+            "proposed_note": "Refund",
+        },
+    )
+    assert recon_resp.status_code == 201
+    recon_id = recon_resp.json()["id"]
+
+    dec_resp = client.patch(
+        f"/api/v1/reconciliations/{recon_id}/decision",
+        json={"decision": "paused_to_verify"},
+    )
+    assert dec_resp.status_code == 200
+    stats = client.get("/api/v1/dashboard/stats").json()
+    assert stats["resolution_rate"] == 100.0
+    assert stats["resolved_cases"] == 1

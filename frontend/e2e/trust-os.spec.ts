@@ -76,11 +76,33 @@ test.describe('Paytm Trust OS — MASTER 01 E2E Verification', () => {
     await page.getByRole('button', { name: /^Resolution$/i }).click();
     await expect(page.getByText('Avoided Unsafe Payment').first()).toBeVisible();
 
-    // 5. Verify Analyses error transparency when Gemini key is unset (no fake AI)
+    // 5. Verify Analyses error transparency & retry UI cleanly (plus live or unconfigured outcome)
     await page.getByRole('button', { name: /^Analyses$/i }).click();
     await page.getByRole('button', { name: /Refund Collect Trap/i }).click();
+
+    let interceptOnce = true;
+    await page.route('**/api/v1/analyses', async (route) => {
+      if (route.request().method() === 'POST' && interceptOnce) {
+        interceptOnce = false;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'AI_PROVIDER_UNAVAILABLE',
+              message: 'Transient provider error check.',
+              retryable: true,
+            },
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
     await page.getByRole('button', { name: /Analyze Payment Intent/i }).click();
-    await expect(page.getByText('AI_PROVIDER_NOT_CONFIGURED')).toBeVisible();
+    await expect(page.getByText('AI_PROVIDER_UNAVAILABLE')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Retry/i })).toBeVisible();
 
     // 6. Return to Dashboard -> verify real DB stats updated & entrance animations replay cleanly
     await page.getByRole('button', { name: /^Dashboard$/i }).click();

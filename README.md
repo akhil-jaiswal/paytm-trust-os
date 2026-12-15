@@ -20,7 +20,7 @@ Paytm Trust OS is a single unified dark-navy cinematic application that protects
    - Real session-scoped telemetry strip (`Total Analyses`, `Flagged Cases`, `Intent Mismatches`, `Resolution Rate`) calculated directly from PostgreSQL without synthetic numbers.
 2. **Text-Based AI Intent Scanner (`Analyses`)**:
    - Pipeline: `Consent → Input Validation → Data Minimisation → Gemini Structured Extraction → Optional Reconciliation → Evidence Guidance`.
-   - Supports English, Hindi, Hinglish, and Kannada inputs via configurable `google-genai` Gemini provider (`gemini-2.5-flash` default).
+   - Supports English, Hindi, Hinglish, and Kannada inputs via configurable `google-genai` Gemini provider (`gemini-3.5-flash-lite` default).
    - Treats user-supplied text strictly as untrusted data inside randomized nonce tags (`prompt-injection defense`).
    - Transparent error and retry handling when credentials are absent or upstream AI requests fail (never fabricates AI responses).
 3. **Payment Intent Firewall & Interactive Payment Sandbox (`Intent Firewall`)**:
@@ -99,7 +99,7 @@ Open `http://localhost:5173`. Vite automatically proxies `/api/*` requests to `h
 ### 3. Configuring Live Gemini AI
 1. Obtain a Gemini API key from Google AI Studio.
 2. Set `GEMINI_API_KEY` inside `backend/.env` (backend-only; never add API keys to `frontend/.env`).
-3. Optional: adjust `GEMINI_MODEL` (default `gemini-2.5-flash`) or `AI_TIMEOUT_SECONDS` (default `25.0`).
+3. Optional: adjust `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) or `AI_TIMEOUT_SECONDS` (default `25.0`).
 4. Restart `uvicorn`. The top-right status pill updates automatically to `Prototype • AI Ready`.
 
 If `GEMINI_API_KEY` is omitted, the backend transparently returns `503 AI_PROVIDER_NOT_CONFIGURED` on AI analysis requests while keeping all deterministic Intent Firewall, Sandbox, Alerts, Resolution, and Session features operational.

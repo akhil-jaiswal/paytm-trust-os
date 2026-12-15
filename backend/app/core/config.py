@@ -30,7 +30,7 @@ class Settings(BaseSettings):
 
     ai_provider: Literal["gemini"] = "gemini"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     ai_timeout_seconds: float = Field(default=25.0, gt=1.0, le=120.0)
 
     max_request_body_bytes: int = Field(default=262_144, ge=4096, le=2_097_152)
