@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root {
+  --trust-navy-950: #060D1C;
+  --trust-navy-900: #0B152A;
+  --trust-navy-800: #11203D;
+  --trust-paytm-deep: #002970;
+  --trust-paytm-cyan: #00BAF2;
+  --trust-paytm-electric: #079FF2;
+  --trust-ice-white: #F7FAFC;
+  --trust-slate-muted: #9FB0C7;
+  --trust-glass-surface: rgba(10, 20, 40, 0.72);
+  --trust-glass-border: rgba(247, 250, 252, 0.11);
+  --trust-risk-amber: #F59E0B;
+  --trust-risk-red: #EF4444;
+  --trust-safe-emerald: #10B981;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--trust-navy-950);
+    color: var(--trust-ice-white);
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.trust-glass-nav {
+  background: linear-gradient(180deg, rgba(14, 26, 52, 0.86) 0%, rgba(8, 16, 34, 0.82) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(247, 250, 252, 0.1);
+  box-shadow:
+    0 18px 46px rgba(2, 6, 18, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.trust-glass-strip {
+  background: linear-gradient(180deg, rgba(13, 24, 48, 0.72) 0%, rgba(8, 16, 34, 0.68) 100%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(247, 250, 252, 0.11);
+  box-shadow:
+    0 24px 60px rgba(2, 6, 18, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.trust-glass-card {
+  background: linear-gradient(180deg, rgba(13, 25, 50, 0.82) 0%, rgba(7, 15, 32, 0.88) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(247, 250, 252, 0.1);
+  box-shadow:
+    0 18px 44px rgba(2, 6, 18, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.trust-cyan-glow {
+  text-shadow: 0 0 38px rgba(0, 186, 242, 0.38);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Honor user reduced-motion AND global pause/resume toggle for decorative animations */
+@media (prefers-reduced-motion: reduce) {
+  .ambient-animated {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[data-animations-paused='true'] .ambient-animated {
+  animation-play-state: paused !important;
+  transition: none !important;
+}

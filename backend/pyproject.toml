@@ -1,0 +1,19 @@
+[project]
+name = "paytm-trust-os-backend"
+version = "0.1.0"
+description = "Paytm Trust OS — AI Fintech Decision Protection Prototype Backend (MASTER 01)"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 115
+target-version = "py312"
+exclude = ["alembic/versions", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

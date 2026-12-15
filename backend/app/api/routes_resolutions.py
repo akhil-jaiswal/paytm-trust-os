@@ -1,0 +1,151 @@
+"""Resolution case tracking, user-editable drafts, and redacted report exports."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_workspace_session
+from app.db.session import get_db
+from app.models.trust import ResolutionCase, WorkspaceSession
+from app.schemas.trust import ResolutionCreateRequest, ResolutionResponse, ResolutionUpdateRequest
+from app.services.data_minimizer import minimize_input_text
+
+router = APIRouter(prefix="/api/v1/resolutions", tags=["resolutions"])
+
+
+def _to_resolution_response(row: ResolutionCase) -> ResolutionResponse:
+    return ResolutionResponse(
+        id=row.id,
+        analysis_id=row.analysis_id,
+        reconciliation_id=row.reconciliation_id,
+        incident_description=row.incident_description,
+        complaint_draft=row.complaint_draft,
+        status=row.status,  # type: ignore[arg-type]
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+@router.get("", response_model=list[ResolutionResponse])
+def list_resolutions(
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[ResolutionResponse]:
+    """List session-scoped resolution cases."""
+    rows = db.scalars(
+        select(ResolutionCase)
+        .where(ResolutionCase.session_id == session.id)
+        .order_by(desc(ResolutionCase.created_at))
+    ).all()
+    return [_to_resolution_response(row) for row in rows]
+
+
+@router.post("", response_model=ResolutionResponse, status_code=status.HTTP_201_CREATED)
+def create_resolution_case(
+    payload: ResolutionCreateRequest,
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ResolutionResponse:
+    """Create a user-initiated resolution case with automatic data minimization."""
+    min_desc = minimize_input_text(payload.incident_description, max_excerpt_chars=2000)
+    default_draft = (
+        payload.complaint_draft
+        if payload.complaint_draft
+        else (
+            "USER INCIDENT REPORT DRAFT (LOCAL EXPORT ONLY — NOT AUTOMATICALLY SUBMITTED)\n"
+            f"- Incident Summary: {min_desc.cleaned_text}\n"
+            "- Official Reporting Channels (India): National Cyber Crime Portal (cybercrime.gov.in) "
+            "or helpline 1930, plus your bank / Paytm app support channel."
+        )
+    )
+    min_draft = minimize_input_text(default_draft, max_excerpt_chars=4000)
+
+    case = ResolutionCase(
+        session_id=session.id,
+        analysis_id=payload.analysis_id,
+        reconciliation_id=payload.reconciliation_id,
+        incident_description=min_desc.cleaned_text,
+        complaint_draft=min_draft.cleaned_text,
+        status="open",
+    )
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+    return _to_resolution_response(case)
+
+
+@router.patch("/{resolution_id}", response_model=ResolutionResponse)
+def update_resolution_case(
+    resolution_id: UUID,
+    payload: ResolutionUpdateRequest,
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ResolutionResponse:
+    """Update resolution draft or case outcome status."""
+    case = db.scalar(
+        select(ResolutionCase).where(
+            ResolutionCase.id == resolution_id,
+            ResolutionCase.session_id == session.id,
+        )
+    )
+    if case is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "RESOLUTION_NOT_FOUND", "message": "Resolution case not found."},
+        )
+
+    if payload.incident_description is not None:
+        case.incident_description = minimize_input_text(
+            payload.incident_description, max_excerpt_chars=2000
+        ).cleaned_text
+    if payload.complaint_draft is not None:
+        case.complaint_draft = minimize_input_text(payload.complaint_draft, max_excerpt_chars=4000).cleaned_text
+    if payload.status is not None:
+        case.status = payload.status
+
+    db.commit()
+    db.refresh(case)
+    return _to_resolution_response(case)
+
+
+@router.get("/{resolution_id}/export")
+def export_resolution_report(
+    resolution_id: UUID,
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> JSONResponse:
+    """Export a redacted resolution report for manual user filing."""
+    case = db.scalar(
+        select(ResolutionCase).where(
+            ResolutionCase.id == resolution_id,
+            ResolutionCase.session_id == session.id,
+        )
+    )
+    if case is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "RESOLUTION_NOT_FOUND", "message": "Resolution case not found."},
+        )
+
+    payload = {
+        "notice": "Redacted prototype resolution export — does not claim official submission.",
+        "workspace_code": session.workspace_code,
+        "resolution_id": str(case.id),
+        "status": case.status,
+        "incident_description": case.incident_description,
+        "complaint_draft": case.complaint_draft,
+        "official_guidance": [
+            "Dial 1930 (India National Cyber Crime Helpline) or visit cybercrime.gov.in if money was lost.",
+            "Report suspicious UPI handles inside your official UPI/banking application.",
+        ],
+        "created_at": case.created_at.isoformat(),
+        "updated_at": case.updated_at.isoformat(),
+    }
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": f'attachment; filename="trust-os-resolution-{case.id}.json"'},
+    )
