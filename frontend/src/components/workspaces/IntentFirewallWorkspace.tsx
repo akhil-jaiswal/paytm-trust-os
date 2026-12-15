@@ -177,7 +177,7 @@ export function IntentFirewallWorkspace({
         </div>
       </div>
 
-      {/* Animated Security Barrier Comparison Strip */}
+      {/* Animated Security Barrier Attribute-Alignment Strip */}
       <div className="trust-glass-card rounded-2xl p-5">
         <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-11">
           <motion.div
@@ -187,25 +187,51 @@ export function IntentFirewallWorkspace({
             className="rounded-xl border border-[#00BAF2]/30 bg-[#060D1C]/80 p-3.5 text-xs lg:col-span-4"
           >
             <p className="font-semibold uppercase tracking-wider text-[#00BAF2]">Customer Intent</p>
-            <div className="mt-2 space-y-1">
-              <p className={mismatchCats.has('direction_mismatch') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Direction: {intendedDirection} ({intendedAction.replace(/_/g, ' ')})
-              </p>
-              <p className={mismatchCats.has('amount_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Amount: INR {intendedAmount || 'Unstated'}
-              </p>
-              <p className={mismatchCats.has('recipient_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Counterparty: {intendedRecipient || 'Unstated'}
-              </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('direction_mismatch')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Direction</span>
+                <span className="font-semibold capitalize">
+                  {intendedDirection} ({intendedAction.replace(/_/g, ' ')})
+                </span>
+              </div>
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('amount_inconsistency')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Amount</span>
+                <span className="font-semibold tabular-nums">INR {intendedAmount || 'Unstated'}</span>
+              </div>
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('recipient_inconsistency')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Counterparty</span>
+                <span className="font-semibold">{intendedRecipient || 'Unstated'}</span>
+              </div>
             </div>
           </motion.div>
 
           {/* Animated Digital Shield Barrier */}
           <div className="flex flex-col items-center justify-center gap-2 lg:col-span-3">
             <div className="flex w-full items-center justify-center gap-2">
-              <div
-                className={`h-0.5 flex-1 ${
-                  activeRec?.mismatch_detected ? 'bg-red-500/60' : 'bg-[#00BAF2]/45'
+              <motion.div
+                initial={effectivelyPaused ? false : { scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.45 }}
+                className={`h-0.5 flex-1 origin-left ${
+                  activeRec?.mismatch_detected ? 'bg-red-500/70' : 'bg-[#00BAF2]/55'
                 }`}
               />
               <motion.div
@@ -221,9 +247,12 @@ export function IntentFirewallWorkspace({
                   <ShieldCheck className="h-8 w-8" />
                 )}
               </motion.div>
-              <div
-                className={`h-0.5 flex-1 ${
-                  activeRec?.mismatch_detected ? 'bg-red-500/60' : 'bg-[#00BAF2]/45'
+              <motion.div
+                initial={effectivelyPaused ? false : { scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.45 }}
+                className={`h-0.5 flex-1 origin-right ${
+                  activeRec?.mismatch_detected ? 'bg-red-500/70' : 'bg-[#00BAF2]/55'
                 }`}
               />
             </div>
@@ -247,16 +276,41 @@ export function IntentFirewallWorkspace({
             <p className="font-semibold uppercase tracking-wider text-[#CBD5E1]">
               Simulated Transaction
             </p>
-            <div className="mt-2 space-y-1">
-              <p className={mismatchCats.has('direction_mismatch') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Flow: {proposedFlow.replace(/_/g, ' ')} ({isDebitFlow ? 'debit' : 'check'})
-              </p>
-              <p className={mismatchCats.has('amount_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Amount: INR {proposedAmount || 'Unstated'}
-              </p>
-              <p className={mismatchCats.has('recipient_inconsistency') ? 'text-red-300 font-semibold' : 'text-[#CBD5E1]'}>
-                Payee: {proposedRecipientName || 'Unstated'} ({proposedUpiId || 'N/A'})
-              </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('direction_mismatch')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Flow</span>
+                <span className="font-semibold capitalize">
+                  {proposedFlow.replace(/_/g, ' ')} ({isDebitFlow ? 'debit' : 'check'})
+                </span>
+              </div>
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('amount_inconsistency')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Amount</span>
+                <span className="font-semibold tabular-nums">INR {proposedAmount || 'Unstated'}</span>
+              </div>
+              <div
+                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
+                  mismatchCats.has('recipient_inconsistency')
+                    ? 'border-red-500/45 bg-red-500/12 text-red-200'
+                    : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
+                }`}
+              >
+                <span className="text-[#9FB0C7]">Payee</span>
+                <span className="truncate font-semibold">
+                  {proposedRecipientName || 'Unstated'} ({proposedUpiId || 'N/A'})
+                </span>
+              </div>
             </div>
           </motion.div>
         </div>

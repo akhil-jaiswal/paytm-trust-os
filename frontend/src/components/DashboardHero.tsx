@@ -32,9 +32,9 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
       <div className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-[1380px] flex-col justify-between px-4 pb-5 pt-7 sm:px-6 sm:pt-12 lg:px-8">
         <div className="my-auto max-w-[790px] py-4 sm:py-6">
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={effectivelyPaused ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.04, ease: 'easeOut' }}
+            transition={{ duration: 0.42, delay: 0.04, ease: 'easeOut' }}
             className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#0B152A]/75 px-3.5 py-1.5 text-xs font-medium backdrop-blur-md"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#00BAF2]" />
@@ -42,22 +42,36 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
             <span className="text-[#9FB0C7]">Trust Intelligence</span>
           </motion.div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.11, ease: 'easeOut' }}
-            className="mt-6 text-[2.35rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[#F7FAFC] sm:text-5xl lg:text-[3.85rem] xl:text-[4.1rem]"
-          >
-            Protect the <span className="trust-cyan-glow text-[#00BAF2]">decision</span>
-            <span className="text-[#F7FAFC]">,</span>
-            <br />
-            not just the transaction.
-          </motion.h1>
+          {/* Masked two-line typography reveal with subtle cyan illumination */}
+          <h1 className="mt-6 text-[2.35rem] font-semibold leading-[1.08] tracking-[-0.03em] text-[#F7FAFC] sm:text-5xl lg:text-[3.85rem] xl:text-[4.1rem]">
+            <span className="block overflow-hidden pb-1">
+              <motion.span
+                className="block"
+                initial={effectivelyPaused ? false : { y: '105%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                transition={{ duration: 0.52, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+              >
+                Protect the{' '}
+                <span className="trust-cyan-glow trust-cyan-illuminate">decision</span>
+                <span className="text-[#F7FAFC]">,</span>
+              </motion.span>
+            </span>
+            <span className="block overflow-hidden">
+              <motion.span
+                className="block"
+                initial={effectivelyPaused ? false : { y: '105%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                transition={{ duration: 0.56, delay: 0.19, ease: [0.22, 1, 0.36, 1] }}
+              >
+                not just the transaction.
+              </motion.span>
+            </span>
+          </h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 16 }}
+            initial={effectivelyPaused ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.18, ease: 'easeOut' }}
+            transition={{ duration: 0.48, delay: 0.25, ease: 'easeOut' }}
             className="mt-5 max-w-[530px] text-base leading-relaxed text-[#B6C5DA] sm:text-[1.08rem]"
           >
             Understand payment intent, detect potential manipulation, and make informed financial
@@ -65,9 +79,9 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={effectivelyPaused ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.24, ease: 'easeOut' }}
+            transition={{ duration: 0.48, delay: 0.31, ease: 'easeOut' }}
             className="mt-8 flex flex-wrap items-center gap-3.5"
           >
             <button

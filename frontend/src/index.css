@@ -60,19 +60,48 @@
   text-shadow: 0 0 38px rgba(0, 186, 242, 0.38);
 }
 
+@keyframes trustCyanSweep {
+  0%,
+  100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 18px rgba(0, 186, 242, 0.32));
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: drop-shadow(0 0 30px rgba(0, 186, 242, 0.56));
+  }
+}
+
+.trust-cyan-illuminate {
+  color: #00BAF2;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .trust-cyan-illuminate {
+    background: linear-gradient(110deg, #00BAF2 15%, #7CE4FF 48%, #079FF2 85%);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: trustCyanSweep 6.5s ease-in-out infinite;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 /* Honor user reduced-motion AND global pause/resume toggle for decorative animations */
 @media (prefers-reduced-motion: reduce) {
-  .ambient-animated {
+  .ambient-animated,
+  .trust-cyan-illuminate {
     animation: none !important;
     transition: none !important;
   }
 }
 
-[data-animations-paused='true'] .ambient-animated {
+[data-animations-paused='true'] .ambient-animated,
+[data-animations-paused='true'] .trust-cyan-illuminate {
   animation-play-state: paused !important;
   transition: none !important;
 }

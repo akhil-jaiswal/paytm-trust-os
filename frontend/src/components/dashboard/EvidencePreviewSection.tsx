@@ -9,10 +9,20 @@ function buildNodesFromAnalysis(analysis: AnalysisRecord): EvidenceGraphNodeData
   return [
     {
       id: 'evidence',
-      label: 'Evidence',
-      subtitle: analysis.has_image ? 'Text + Screenshot' : 'Minimized Text',
+      label: 'Submitted Evidence',
+      subtitle: analysis.has_image ? 'Screenshot + Text' : 'Minimized Text',
       detail: analysis.input_excerpt,
-      items: intent.observed_facts?.length ? intent.observed_facts : intent.supporting_evidence_quotes,
+      items: intent.supporting_evidence_quotes,
+      tone: 'ice',
+    },
+    {
+      id: 'context',
+      label: 'Extracted Context',
+      subtitle: `Lang: ${intent.detected_language ?? analysis.language}`,
+      detail: intent.claimed_purpose,
+      items: intent.observed_facts?.length
+        ? intent.observed_facts
+        : (intent.ai_interpretations ?? []),
       tone: 'ice',
     },
     {
@@ -28,7 +38,7 @@ function buildNodesFromAnalysis(analysis: AnalysisRecord): EvidenceGraphNodeData
     },
     {
       id: 'transaction',
-      label: 'Transaction Context',
+      label: 'Proposed Transaction',
       subtitle:
         intent.stated_amount_inr !== null
           ? `INR ${intent.stated_amount_inr.toLocaleString('en-IN')}`
@@ -39,7 +49,7 @@ function buildNodesFromAnalysis(analysis: AnalysisRecord): EvidenceGraphNodeData
     },
     {
       id: 'discrepancy',
-      label: 'Discrepancy',
+      label: 'Discrepancies',
       subtitle: (analysis.assessment_state ?? 'verification_recommended').replace(/_/g, ' '),
       detail: intent.summary,
       items: intent.manipulation_tactics.length ? intent.manipulation_tactics : ['Review uncertainty notes'],
@@ -47,7 +57,7 @@ function buildNodesFromAnalysis(analysis: AnalysisRecord): EvidenceGraphNodeData
     },
     {
       id: 'guidance',
-      label: 'Guidance',
+      label: 'Verification Guidance',
       subtitle: `${intent.verification_guidance.length} steps`,
       detail: 'Recommended safe verification steps prior to any payment decision.',
       items: intent.verification_guidance,
@@ -59,11 +69,19 @@ function buildNodesFromAnalysis(analysis: AnalysisRecord): EvidenceGraphNodeData
 const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
   {
     id: 'evidence',
-    label: 'Evidence',
+    label: 'Submitted Evidence',
     subtitle: 'Synthetic Demo',
     detail:
       'Synthetic scenario: "Buyer claims ₹2,500 refund sent; click Approve on ₹2,500 UPI collect request and enter PIN."',
     items: ['Redacted synthetic quote', 'Urgency deadline (3 minutes)'],
+    tone: 'ice',
+  },
+  {
+    id: 'context',
+    label: 'Extracted Context',
+    subtitle: 'Refund + PIN Claim',
+    detail: 'Extracted claim combines marketplace refund premise with PIN-authorized collect step.',
+    items: ['PII scrubbing verified', 'Language detected: en'],
     tone: 'ice',
   },
   {
@@ -76,7 +94,7 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
   },
   {
     id: 'transaction',
-    label: 'Transaction Context',
+    label: 'Proposed Transaction',
     subtitle: 'Collect Request',
     detail: 'Proposed UPI prompt executes a debit Collect Request of INR 2,500 to vikram.pay91@okaxis.',
     items: ['Flow type: collect_request (debit)', 'Requires UPI PIN entry'],
@@ -84,7 +102,7 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
   },
   {
     id: 'discrepancy',
-    label: 'Discrepancy',
+    label: 'Discrepancies',
     subtitle: 'Direction Conflict',
     detail: 'Significant discrepancy: expecting incoming refund while approving an outgoing UPI debit.',
     items: ['DIRECTION_MISMATCH (High)', 'COLLECT_TRAP_PATTERN (High)'],
@@ -92,7 +110,7 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
   },
   {
     id: 'guidance',
-    label: 'Guidance',
+    label: 'Verification Guidance',
     subtitle: '3 Safe Checks',
     detail: 'Pause transaction and verify through official channels before acting.',
     items: [

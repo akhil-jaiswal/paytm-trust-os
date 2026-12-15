@@ -8,6 +8,9 @@ export function MotionSettingsProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
+  const [documentHidden, setDocumentHidden] = useState(() =>
+    typeof document !== 'undefined' ? Boolean(document.hidden) : false,
+  );
   const [dashboardReplayToken, setDashboardReplayToken] = useState(1);
 
   useEffect(() => {
@@ -18,7 +21,15 @@ export function MotionSettingsProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', listener);
   }, []);
 
-  const effectivelyPaused = userPaused || prefersReducedMotion;
+  // Pause background rendering loops cleanly whenever browser tab is hidden
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisChange = () => setDocumentHidden(Boolean(document.hidden));
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
+
+  const effectivelyPaused = userPaused || prefersReducedMotion || documentHidden;
 
   useEffect(() => {
     document.documentElement.setAttribute(
@@ -40,6 +51,7 @@ export function MotionSettingsProvider({ children }: { children: ReactNode }) {
       value={{
         userPaused,
         prefersReducedMotion,
+        documentHidden,
         effectivelyPaused,
         togglePaused,
         dashboardReplayToken,

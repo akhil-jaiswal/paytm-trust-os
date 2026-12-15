@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useMotionSettings } from '../../context/motionState';
 import { ANALYSIS_SAMPLE_SCENARIOS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import type {
@@ -93,6 +94,7 @@ export function AnalysesWorkspace({
   onSendToFirewall,
   onInspectEvidence,
 }: AnalysesWorkspaceProps) {
+  const { effectivelyPaused } = useMotionSettings();
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [text, setText] = useState('');
   const [channel, setChannel] = useState<ChannelType>('text');
@@ -414,6 +416,7 @@ export function AnalysesWorkspace({
         observedStage={observedStage}
         detectedLanguage={activeResult?.detected_language ?? activeResult?.extracted_intent.detected_language}
         latencyMs={activeResult?.ai_latency_ms}
+        assessmentState={activeResult?.assessment_state ?? undefined}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -441,12 +444,17 @@ export function AnalysesWorkspace({
                   setInputMode(mode);
                   setErrorState(null);
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-                  inputMode === mode
-                    ? 'bg-[#002970] text-[#F7FAFC] shadow-sm'
-                    : 'text-[#9FB0C7] hover:text-[#F7FAFC]'
+                className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                  inputMode === mode ? 'text-[#F7FAFC]' : 'text-[#9FB0C7] hover:text-[#F7FAFC]'
                 }`}
               >
+                {inputMode === mode && (
+                  <motion.span
+                    layoutId="analyses-mode-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 -z-10 rounded-lg bg-[#002970] shadow-sm"
+                  />
+                )}
                 <Icon className="h-3.5 w-3.5 text-[#00BAF2]" />
                 <span>{label}</span>
               </button>
@@ -921,7 +929,13 @@ export function AnalysesWorkspace({
               </p>
             </div>
           ) : (
-            <div className="mt-4 space-y-4">
+            <motion.div
+              key={activeResult.id ?? activeResult.ai_latency_ms}
+              initial={effectivelyPaused ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35 }}
+              className="mt-4 space-y-4"
+            >
               {/* Provider & Pipeline Telemetry */}
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[#CBD5E1]">
@@ -1116,7 +1130,7 @@ export function AnalysesWorkspace({
                   </a>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
         </div>
       </div>

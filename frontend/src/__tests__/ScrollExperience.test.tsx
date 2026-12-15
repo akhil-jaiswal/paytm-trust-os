@@ -52,6 +52,10 @@ describe('DashboardScrollSections', () => {
     expect(screen.getByText('Understand before you pay.')).toBeInTheDocument();
 
     const user = userEvent.setup();
+    // Interactive modality switching in Scene B
+    await user.click(screen.getByRole('button', { name: /Screenshots/i }));
+    expect(screen.getByText(/Screenshots Stream Transformation/i)).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Try AI Analysis/i }));
     expect(onNavigate).toHaveBeenCalledWith('analyses');
 

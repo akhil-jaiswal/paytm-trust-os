@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { CinematicBackground } from './components/CinematicBackground';
 import { DashboardHero } from './components/DashboardHero';
 import { TopNav } from './components/TopNav';
+import { ToastBanner, WorkspaceSkeleton, type ToastMessage } from './components/ui/SystemFeedback';
 const AnalysesWorkspace = lazy(() =>
   import('./components/workspaces/AnalysesWorkspace').then((m) => ({
     default: m.AnalysesWorkspace,
@@ -43,14 +44,23 @@ import type {
   SessionStatus,
 } from './types/trust';
 
-const WorkspaceFallback = (
-  <div className="mx-auto max-w-[1380px] px-6 py-16 text-center text-sm text-[#9FB0C7]">
-    Loading Trust OS workspace...
-  </div>
-);
+const VALID_TABS: NavTab[] = [
+  'dashboard',
+  'analyses',
+  'intent-firewall',
+  'evidence',
+  'alerts',
+  'resolution',
+];
+
+function getInitialTabFromHash(): NavTab {
+  if (typeof window === 'undefined') return 'dashboard';
+  const raw = window.location.hash.replace(/^#/, '') as NavTab;
+  return VALID_TABS.includes(raw) ? raw : 'dashboard';
+}
 
 function TrustOSApplication() {
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>(getInitialTabFromHash);
   const [session, setSession] = useState<SessionStatus | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -59,10 +69,43 @@ function TrustOSApplication() {
   const [resolutions, setResolutions] = useState<ResolutionCase[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [firewallAnalysis, setFirewallAnalysis] = useState<AnalysisRecord | null>(null);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState<AnalysisRecord | null>(null);
-  const { triggerDashboardReplay } = useMotionSettings();
+  const { effectivelyPaused, triggerDashboardReplay } = useMotionSettings();
+  const scrollPositionsRef = useRef<Record<string, number>>({});
+  const activeTabRef = useRef<NavTab>(activeTab);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const showToast = useCallback((tone: ToastMessage['tone'], message: string) => {
+    setToast({ id: Date.now(), tone, message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Synchronize workspace tabs cleanly with browser Back / Forward history without full page reloads
+  useEffect(() => {
+    const onPopState = () => {
+      const nextTab = getInitialTabFromHash();
+      scrollPositionsRef.current[activeTabRef.current] = window.scrollY;
+      if (nextTab === 'dashboard') {
+        triggerDashboardReplay();
+      }
+      setActiveTab(nextTab);
+      const savedY = scrollPositionsRef.current[nextTab] ?? 0;
+      window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'auto' }));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [triggerDashboardReplay]);
 
   const loadWorkspacePayload = useCallback(async () => {
     const [sessionData, statsData, analysesData, reconData, alertsData, resolutionData] =
@@ -128,13 +171,23 @@ function TrustOSApplication() {
   }, [loadWorkspacePayload]);
 
   const handleSelectTab = (tab: NavTab) => {
+    setToast(null);
+    scrollPositionsRef.current[activeTab] = window.scrollY;
+    if (tab !== activeTab) {
+      const targetHash = tab === 'dashboard' ? '' : `#${tab}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(
+          { tab },
+          '',
+          `${window.location.pathname}${window.location.search}${targetHash}`,
+        );
+      }
+    }
     if (tab === 'dashboard') {
       triggerDashboardReplay();
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'auto' });
     }
     setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleResetSession = async () => {
@@ -143,6 +196,7 @@ function TrustOSApplication() {
     setFirewallAnalysis(null);
     setEvidenceAnalysis(null);
     await refreshWorkspace();
+    showToast('info', `Started fresh isolated session ${newSession.workspace_code}.`);
   };
 
   const handleClearSessionData = async () => {
@@ -150,6 +204,7 @@ function TrustOSApplication() {
     setFirewallAnalysis(null);
     setEvidenceAnalysis(null);
     await refreshWorkspace();
+    showToast('success', 'All persisted records cleared from this session.');
   };
 
   const handleOpenAnalysisFromAlert = (analysisId: string) => {
@@ -197,25 +252,35 @@ function TrustOSApplication() {
       <main className="relative z-10">
         <AnimatePresence mode="wait">
           {activeTab === 'dashboard' && (
-            <DashboardHero
-              key="dashboard"
-              stats={stats}
-              analyses={analyses}
-              loading={loadingInitial}
-              onNavigate={handleSelectTab}
-            />
+            <motion.div
+              key="view-dashboard"
+              initial={effectivelyPaused ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={effectivelyPaused ? undefined : { opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <DashboardHero
+                key="dashboard"
+                stats={stats}
+                analyses={analyses}
+                loading={loadingInitial}
+                onNavigate={handleSelectTab}
+              />
+            </motion.div>
           )}
 
           {activeTab === 'analyses' && (
-            <Suspense key="analyses" fallback={WorkspaceFallback}>
+            <Suspense key="analyses" fallback={<WorkspaceSkeleton />}>
               <AnalysesWorkspace
                 analyses={analyses}
                 session={session}
                 onAnalysisCreated={async () => {
                   await refreshWorkspace();
+                  showToast('success', 'Intent extraction complete. Review evidence & firewall.');
                 }}
                 onAnalysisDeleted={async () => {
                   await refreshWorkspace();
+                  showToast('info', 'Analysis record removed from your isolated session.');
                 }}
                 onSendToFirewall={(record) => {
                   setFirewallAnalysis(record);
@@ -230,7 +295,7 @@ function TrustOSApplication() {
           )}
 
           {activeTab === 'intent-firewall' && (
-            <Suspense key={`intent-firewall-${firewallAnalysis?.id ?? 'default'}`} fallback={WorkspaceFallback}>
+            <Suspense key={`intent-firewall-${firewallAnalysis?.id ?? 'default'}`} fallback={<WorkspaceSkeleton />}>
               <IntentFirewallWorkspace
                 linkedAnalysis={firewallAnalysis}
                 reconciliations={reconciliations}
@@ -240,7 +305,7 @@ function TrustOSApplication() {
           )}
 
           {activeTab === 'evidence' && (
-            <Suspense key="evidence" fallback={WorkspaceFallback}>
+            <Suspense key="evidence" fallback={<WorkspaceSkeleton />}>
               <EvidenceWorkspace
                 key={evidenceAnalysis?.id ?? 'evidence-default'}
                 analyses={analyses}
@@ -254,7 +319,7 @@ function TrustOSApplication() {
           )}
 
           {activeTab === 'alerts' && (
-            <Suspense key="alerts" fallback={WorkspaceFallback}>
+            <Suspense key="alerts" fallback={<WorkspaceSkeleton />}>
               <AlertsWorkspace
                 alerts={alerts}
                 onAlertUpdated={refreshWorkspace}
@@ -265,7 +330,7 @@ function TrustOSApplication() {
           )}
 
           {activeTab === 'resolution' && (
-            <Suspense key="resolution" fallback={WorkspaceFallback}>
+            <Suspense key="resolution" fallback={<WorkspaceSkeleton />}>
               <ResolutionWorkspace
                 resolutions={resolutions}
                 onResolutionsChanged={refreshWorkspace}
@@ -274,6 +339,8 @@ function TrustOSApplication() {
           )}
         </AnimatePresence>
       </main>
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

@@ -4,10 +4,11 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   retries: 0,
-  timeout: 45_000,
+  timeout: 70_000,
   use: {
     baseURL: 'http://localhost:5179',
     trace: 'retain-on-failure',
+    video: { mode: 'on', size: { width: 1280, height: 800 } },
   },
   webServer: [
     {

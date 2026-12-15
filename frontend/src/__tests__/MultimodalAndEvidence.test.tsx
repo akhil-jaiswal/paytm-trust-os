@@ -96,5 +96,12 @@ describe('MASTER 02 Multimodal & Evidence Graph', () => {
     const user = userEvent.setup();
     await user.click(screen.getByText('Guidance'));
     expect(screen.getByText('Never enter UPI PIN to receive funds.')).toBeInTheDocument();
+
+    // Accessible List View alternative
+    await user.click(screen.getByRole('button', { name: /List View/i }));
+    expect(
+      screen.getByRole('list', { name: /Evidence relationship accessible hierarchy list/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Graph$/i }));
   });
 });

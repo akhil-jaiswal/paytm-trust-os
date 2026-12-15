@@ -38,15 +38,25 @@ function buildGraphNodes(current: AnalysisRecord): EvidenceGraphNodeData[] {
   return [
     {
       id: 'evidence',
-      label: 'Evidence',
+      label: 'Submitted Evidence',
       subtitle: current.has_image ? 'Screenshot + Text' : 'Minimized Text',
       detail: current.input_excerpt,
-      items: intent.observed_facts?.length ? intent.observed_facts : intent.supporting_evidence_quotes,
+      items: intent.supporting_evidence_quotes,
+      tone: 'ice',
+    },
+    {
+      id: 'context',
+      label: 'Extracted Context',
+      subtitle: `Lang: ${current.detected_language ?? current.language}`,
+      detail: intent.claimed_purpose,
+      items: intent.observed_facts?.length
+        ? intent.observed_facts
+        : (intent.ai_interpretations ?? []),
       tone: 'ice',
     },
     {
       id: 'intent',
-      label: 'Interpreted Intent',
+      label: 'Customer Intent',
       subtitle: intent.intended_action.replace(/_/g, ' '),
       detail: confirmed?.confirmed_purpose ?? intent.expected_outcome ?? intent.claimed_purpose,
       items: [
@@ -57,7 +67,7 @@ function buildGraphNodes(current: AnalysisRecord): EvidenceGraphNodeData[] {
     },
     {
       id: 'transaction',
-      label: 'Transaction Details',
+      label: 'Proposed Transaction',
       subtitle:
         effectiveAmount !== null ? `INR ${effectiveAmount.toLocaleString('en-IN')}` : 'Amount Unstated',
       detail: `Counterparty: ${effectiveRecipient ?? 'Unstated'} (${intent.stated_upi_id ?? 'No UPI handle'})`,
@@ -74,7 +84,7 @@ function buildGraphNodes(current: AnalysisRecord): EvidenceGraphNodeData[] {
     },
     {
       id: 'guidance',
-      label: 'Guidance',
+      label: 'Verification Guidance',
       subtitle: `${intent.verification_guidance.length} Actions`,
       detail: 'Actionable safety checks tailored to extracted context.',
       items: intent.verification_guidance,
@@ -199,8 +209,14 @@ export function EvidenceWorkspace({
       </div>
 
       {analyses.length === 0 ? (
-        <div className="trust-glass-card rounded-2xl p-10 text-center">
-          <FileText className="mx-auto h-9 w-9 text-[#00BAF2]/70" />
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="trust-glass-card rounded-2xl p-10 text-center"
+        >
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#00BAF2]/35 bg-[#002970]/60">
+            <FileText className="h-7 w-7 text-[#00BAF2]" />
+          </div>
           <h3 className="mt-3 text-base font-semibold text-[#F7FAFC]">
             No persisted evidence in this session yet
           </h3>
@@ -215,7 +231,7 @@ export function EvidenceWorkspace({
           >
             Go to Analyses
           </button>
-        </div>
+        </motion.div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Selector List */}

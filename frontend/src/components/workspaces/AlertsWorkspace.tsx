@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
 import { trustApi } from '../../lib/api';
 import type { AlertReviewStatus, AlertSeverity, NavTab, RiskAlert } from '../../types/trust';
+import { AnimatedNumber } from '../AnimatedNumber';
 
 interface AlertsWorkspaceProps {
   alerts: RiskAlert[];
@@ -54,10 +55,15 @@ export function AlertsWorkspace({
     >
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/12 px-3 py-1 text-xs font-semibold text-amber-300">
-            <Bell className="h-3.5 w-3.5" />
-            Real Session Risk Signals
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/12 px-3 py-1 text-xs font-semibold text-amber-300">
+              <Bell className="h-3.5 w-3.5" />
+              Real Session Risk Signals
+            </span>
+            <span className="rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-[#F7FAFC]">
+              <AnimatedNumber value={alerts.length} /> recorded
+            </span>
+          </div>
           <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#F7FAFC] sm:text-3xl">
             Alerts Derived from Completed Assessments
           </h2>
@@ -67,18 +73,25 @@ export function AlertsWorkspace({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 rounded-full border border-white/10 bg-[#060D1C]/75 p-1">
           {(['all', 'high', 'medium', 'low'] as const).map((sev) => (
             <button
               key={sev}
               type="button"
               onClick={() => setSeverityFilter(sev)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition ${
+              className={`relative z-10 rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors ${
                 severityFilter === sev
-                  ? 'border-[#00BAF2]/50 bg-[#002970]/70 text-[#F7FAFC]'
-                  : 'border-white/12 bg-white/[0.03] text-[#9FB0C7] hover:text-[#F7FAFC]'
+                  ? 'text-[#F7FAFC]'
+                  : 'text-[#9FB0C7] hover:text-[#F7FAFC]'
               }`}
             >
+              {severityFilter === sev && (
+                <motion.span
+                  layoutId="alerts-filter-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 -z-10 rounded-full border border-[#00BAF2]/50 bg-[#002970]/75"
+                />
+              )}
               {sev}
             </button>
           ))}
@@ -91,7 +104,12 @@ export function AlertsWorkspace({
           animate={{ opacity: 1, scale: 1 }}
           className="trust-glass-card rounded-2xl p-10 text-center"
         >
-          <CheckCircle2 className="mx-auto h-9 w-9 text-[#00BAF2]/70" />
+          <div className="relative mx-auto flex h-14 w-14 items-center justify-center">
+            {!effectivelyPaused && (
+              <span className="ambient-animated absolute inset-0 rounded-full border border-[#00BAF2]/40 animate-ping" />
+            )}
+            <CheckCircle2 className="h-9 w-9 text-[#00BAF2]/80" />
+          </div>
           <h3 className="mt-3 text-base font-semibold text-[#F7FAFC]">
             No risk alerts in this session
           </h3>

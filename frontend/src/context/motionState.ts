@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 export interface MotionSettingsContextValue {
   userPaused: boolean;
   prefersReducedMotion: boolean;
+  documentHidden: boolean;
   effectivelyPaused: boolean;
   togglePaused: () => void;
   dashboardReplayToken: number;

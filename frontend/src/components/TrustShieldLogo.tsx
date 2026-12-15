@@ -4,13 +4,25 @@ import { useMotionSettings } from '../context/motionState';
 
 export function TrustShieldLogo({ size = 30 }: { size?: number }) {
   const ringRef = useRef<SVGCircleElement | null>(null);
+  const shieldRef = useRef<SVGPathElement | null>(null);
   const coreRef = useRef<SVGPathElement | null>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
-  const { effectivelyPaused } = useMotionSettings();
+  const { effectivelyPaused, dashboardReplayToken } = useMotionSettings();
 
   useEffect(() => {
     const ctx = gsap.context(() => {
-      if (!ringRef.current || !coreRef.current) return;
+      if (!ringRef.current || !coreRef.current || !shieldRef.current) return;
+      const perimeterLen = 84;
+      if (!effectivelyPaused) {
+        gsap.fromTo(
+          shieldRef.current,
+          { strokeDasharray: perimeterLen, strokeDashoffset: perimeterLen },
+          { strokeDashoffset: 0, duration: 0.75, ease: 'power2.out' },
+        );
+      } else {
+        gsap.set(shieldRef.current, { strokeDasharray: 'none', strokeDashoffset: 0 });
+      }
+
       const tl = gsap.timeline({ repeat: -1, yoyo: true, paused: true });
       tl.to(ringRef.current, {
         opacity: 0.72,
@@ -34,7 +46,7 @@ export function TrustShieldLogo({ size = 30 }: { size?: number }) {
       timelineRef.current = null;
       ctx.revert();
     };
-  }, []);
+  }, [dashboardReplayToken, effectivelyPaused]);
 
   useEffect(() => {
     if (!timelineRef.current) return;
@@ -76,6 +88,7 @@ export function TrustShieldLogo({ size = 30 }: { size?: number }) {
         opacity="0.35"
       />
       <path
+        ref={shieldRef}
         d="M18 4.25L28.5 8.5V16.8C28.5 23.45 24.04 28.94 18 31.5C11.96 28.94 7.5 23.45 7.5 16.8V8.5L18 4.25Z"
         fill="url(#trustShieldFill)"
         stroke="url(#trustShieldStroke)"

@@ -4,6 +4,7 @@ import { useMotionSettings } from '../context/motionState';
 const FALLBACK_SCENES = [
   '/media/scene-1-fintech.jpg',
   '/media/scene-2-merchant.jpg',
+  '/media/scene-4-consumer.jpg',
   '/media/scene-3-intelligence.jpg',
 ];
 
@@ -49,7 +50,7 @@ export function CinematicBackground({ dimmed }: { dimmed: boolean }) {
     return () => window.clearInterval(timer);
   }, [videoFailed, effectivelyPaused]);
 
-  // Subtle interactive pointer parallax on atmospheric layers
+  // Depth-based pointer + subtle scroll parallax on atmospheric background layer
   useEffect(() => {
     const target = parallaxRef.current;
     if (!target) return;
@@ -62,24 +63,34 @@ export function CinematicBackground({ dimmed }: { dimmed: boolean }) {
     let nextX = 0;
     let nextY = 0;
 
+    const scheduleTransform = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        const scrollShift = Math.min(window.scrollY * 0.025, 22);
+        if (parallaxRef.current) {
+          parallaxRef.current.style.transform = `translate3d(${nextX.toFixed(1)}px, ${(nextY - scrollShift).toFixed(1)}px, 0) scale(1.045)`;
+        }
+        rafId = 0;
+      });
+    };
+
     const handleMove = (event: PointerEvent) => {
       const nx = event.clientX / Math.max(window.innerWidth, 1) - 0.5;
       const ny = event.clientY / Math.max(window.innerHeight, 1) - 0.5;
-      nextX = -nx * 16;
-      nextY = -ny * 10;
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(() => {
-          if (parallaxRef.current) {
-            parallaxRef.current.style.transform = `translate3d(${nextX.toFixed(1)}px, ${nextY.toFixed(1)}px, 0) scale(1.04)`;
-          }
-          rafId = 0;
-        });
-      }
+      nextX = -nx * 18;
+      nextY = -ny * 11;
+      scheduleTransform();
+    };
+
+    const handleScroll = () => {
+      scheduleTransform();
     };
 
     window.addEventListener('pointermove', handleMove, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
       window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('scroll', handleScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [effectivelyPaused]);
@@ -91,31 +102,38 @@ export function CinematicBackground({ dimmed }: { dimmed: boolean }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener('resize', resize);
 
-    const particles: Particle[] = Array.from({ length: 28 }, (_, idx) => ({
-      x: (0.35 + ((idx * 17) % 62) / 100) * window.innerWidth,
-      y: (((idx * 29) % 88) / 100) * window.innerHeight,
-      vx: ((idx % 5) - 2) * 0.09,
-      vy: -0.14 - (idx % 4) * 0.05,
-      radius: 1.1 + (idx % 3) * 0.55,
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const particleCount = viewW < 768 ? 16 : 32;
+    const particles: Particle[] = Array.from({ length: particleCount }, (_, idx) => ({
+      x: (0.35 + ((idx * 17) % 62) / 100) * viewW,
+      y: (((idx * 29) % 88) / 100) * viewH,
+      vx: ((idx % 5) - 2) * 0.08,
+      vy: -0.14 - (idx % 4) * 0.045,
+      radius: 1.0 + (idx % 3) * 0.55,
       alpha: 0.14 + (idx % 5) * 0.05,
     }));
 
     const drawFrame = (step: boolean) => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
       for (const p of particles) {
         if (step) {
           p.x += p.vx;
           p.y += p.vy;
-          if (p.y < -12) p.y = canvas.height + 12;
-          if (p.x < canvas.width * 0.25) p.x = canvas.width - 10;
-          if (p.x > canvas.width + 12) p.x = canvas.width * 0.3;
+          if (p.y < -12) p.y = h + 12;
+          if (p.x < w * 0.25) p.x = w - 10;
+          if (p.x > w + 12) p.x = w * 0.3;
         }
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);

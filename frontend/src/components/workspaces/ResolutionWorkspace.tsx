@@ -118,11 +118,20 @@ export function ResolutionWorkspace({
         </div>
       </div>
 
-      {/* Progressive 5-Stage Case Timeline */}
-      <div className="trust-glass-card rounded-2xl p-4 sm:p-5">
+      {/* Progressive 5-Stage Connected Case Timeline */}
+      <div className="trust-glass-card space-y-3 rounded-2xl p-4 sm:p-5">
+        <div className="hidden h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] sm:block">
+          <motion.div
+            initial={effectivelyPaused ? false : { width: 0 }}
+            animate={{ width: stageIndex < 0 ? '0%' : `${((stageIndex + 1) / CASE_STAGES.length) * 100}%` }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+            className="h-full rounded-full bg-gradient-to-r from-[#00BAF2] to-[#079FF2]"
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {CASE_STAGES.map((stage, idx) => {
             const active = idx <= stageIndex;
+            const isCurrent = idx === stageIndex;
             return (
               <motion.div
                 key={stage}
@@ -130,9 +139,11 @@ export function ResolutionWorkspace({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: idx * 0.06 }}
                 className={`rounded-xl border px-3 py-2.5 text-xs transition ${
-                  active
-                    ? 'border-[#00BAF2]/45 bg-[#002970]/60 text-[#F7FAFC]'
-                    : 'border-white/10 bg-white/[0.02] text-[#64748B]'
+                  isCurrent
+                    ? 'border-[#00BAF2] bg-[#002970]/85 text-[#F7FAFC] shadow-[0_0_18px_rgba(0,186,242,0.18)]'
+                    : active
+                      ? 'border-[#00BAF2]/45 bg-[#002970]/60 text-[#F7FAFC]'
+                      : 'border-white/10 bg-white/[0.02] text-[#64748B]'
                 }`}
               >
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#00BAF2]">

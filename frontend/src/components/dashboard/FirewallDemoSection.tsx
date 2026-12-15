@@ -17,7 +17,6 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
   const selectedPreset =
     FIREWALL_SIMULATION_PRESETS.find((p) => p.id === selectedPresetId) ?? FIREWALL_SIMULATION_PRESETS[0];
 
-  // Evaluate selected simulated scenario against the actual deterministic backend reconciliation endpoint
   useEffect(() => {
     let active = true;
     const preset = FIREWALL_SIMULATION_PRESETS.find((p) => p.id === selectedPresetId);
@@ -46,6 +45,11 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
   };
 
   const hasMismatch = result?.mismatch_detected ?? false;
+  const mismatchCodes = new Set(result?.mismatches.map((m) => m.category) ?? []);
+  const directionConflict = mismatchCodes.has('direction_mismatch');
+  const amountConflict = mismatchCodes.has('amount_inconsistency');
+  const recipientConflict = mismatchCodes.has('recipient_inconsistency');
+
   const shieldTone =
     result === null
       ? 'border-[#00BAF2]/40 bg-[#002970]/60 text-[#00BAF2]'
@@ -99,7 +103,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
           ))}
         </div>
 
-        {/* Split-Screen Intent vs Transaction Barrier */}
+        {/* Converging Split-Screen Comparison */}
         <div className="mt-6 grid grid-cols-1 items-center gap-4 lg:grid-cols-11">
           {/* Left: What Customer Intends */}
           <motion.div
@@ -112,26 +116,44 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
             <p className="text-xs font-semibold uppercase tracking-wider text-[#00BAF2]">
               What the customer intends.
             </p>
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex justify-between gap-2">
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <div className="flex justify-between gap-2 rounded-lg bg-white/[0.02] px-2.5 py-1.5">
                 <dt className="text-[#9FB0C7]">Expected Action</dt>
                 <dd className="font-semibold capitalize text-[#F7FAFC]">
                   {selectedPreset.payload.intended_action.replace(/_/g, ' ')}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  directionConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">Expected Direction</dt>
                 <dd className="font-semibold capitalize text-[#F7FAFC]">
                   {selectedPreset.payload.intended_direction}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  amountConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">Expected Amount</dt>
                 <dd className="font-semibold tabular-nums text-[#F7FAFC]">
                   INR {(selectedPreset.payload.intended_amount_inr ?? 0).toLocaleString('en-IN')}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  recipientConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">Expected Party</dt>
                 <dd className="font-semibold text-[#F7FAFC]">
                   {selectedPreset.payload.intended_recipient ?? 'Unspecified'}
@@ -140,8 +162,20 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
             </dl>
           </motion.div>
 
-          {/* Center: Animated Shield Barrier */}
+          {/* Center: Alignment Conduit & Shield Barrier */}
           <div className="flex flex-col items-center justify-center gap-2 py-2 lg:col-span-3">
+            <div className="hidden w-full items-center gap-2 lg:flex" aria-hidden="true">
+              <div className="h-[2px] flex-1 bg-gradient-to-r from-[#00BAF2]/70 to-transparent" />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9FB0C7]">
+                Rules Engine
+              </span>
+              <div
+                className={`h-[2px] flex-1 bg-gradient-to-l ${
+                  hasMismatch ? 'from-red-500/70' : 'from-amber-400/60'
+                } to-transparent`}
+              />
+            </div>
+
             <motion.div
               key={`shield-${selectedPresetId}-${result?.overall_verdict ?? 'loading'}`}
               initial={effectivelyPaused ? false : { scale: 0.85, opacity: 0.5 }}
@@ -175,26 +209,44 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
             <p className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1]">
               What the transaction actually does.
             </p>
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex justify-between gap-2">
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  directionConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">Simulated Flow</dt>
                 <dd className="font-semibold uppercase text-[#F7FAFC]">
                   {selectedPreset.payload.proposed_flow_type.replace(/_/g, ' ')}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  amountConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">Actual Debit</dt>
                 <dd className="font-semibold tabular-nums text-[#F7FAFC]">
                   INR {(selectedPreset.payload.proposed_amount_inr ?? 0).toLocaleString('en-IN')}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div
+                className={`flex justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  recipientConflict
+                    ? 'border-red-500/45 bg-red-500/10'
+                    : 'border-transparent bg-white/[0.02]'
+                }`}
+              >
                 <dt className="text-[#9FB0C7]">UPI Handle</dt>
                 <dd className="font-mono text-[#F7FAFC]">
                   {selectedPreset.payload.proposed_upi_id ?? 'N/A'}
                 </dd>
               </div>
-              <div className="flex justify-between gap-2">
+              <div className="flex justify-between gap-2 rounded-lg bg-white/[0.02] px-2.5 py-1.5">
                 <dt className="text-[#9FB0C7]">Simulated Status</dt>
                 <dd className="text-amber-200">Simulated Only</dd>
               </div>
