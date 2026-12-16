@@ -163,6 +163,7 @@ export interface AnalysisRecord {
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
   flagged: boolean;
+  detected_urls?: string[];
   reconciliation: ReconciliationRecord | null;
   created_at: string;
 }
@@ -250,4 +251,67 @@ export interface ReconcilePayload {
   proposed_upi_id: string | null;
   proposed_note: string | null;
   context_notes?: string | null;
+}
+
+export type TrustBotSafetyState = 'cyan' | 'blue' | 'green' | 'amber' | 'red' | 'grey';
+export type TrustBotActivity = 'idle' | 'listening' | 'processing' | 'speaking';
+
+export interface UrlIndicator {
+  code: string;
+  severity: AlertSeverity;
+  title: string;
+  explanation: string;
+}
+
+export interface UrlCheckResponse {
+  submitted_url_redacted: string;
+  domain: string;
+  scheme: string;
+  ssrf_blocked: boolean;
+  safety_state: TrustBotSafetyState;
+  status_label: string;
+  reputation_status: 'clean' | 'malicious' | 'unavailable';
+  reputation_provider: string;
+  reputation_message: string;
+  indicators: UrlIndicator[];
+  ai_explanation: string;
+  missing_information: string[];
+  verification_guidance: string[];
+  safety_caveat: string;
+  ai_provider?: string | null;
+  ai_model?: string | null;
+  ai_latency_ms?: number | null;
+}
+
+export interface TrustBotChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  safety_state?: TrustBotSafetyState;
+  suggested_workspace?: NavTab | null;
+  verification_steps?: string[];
+  uncertainty_note?: string | null;
+  ai_latency_ms?: number;
+  created_at: string;
+}
+
+export interface TrustBotChatResponse {
+  reply: string;
+  safety_state: TrustBotSafetyState;
+  status_label: string;
+  suggested_workspace: NavTab | null;
+  verification_steps: string[];
+  uncertainty_note: string | null;
+  ai_provider: string;
+  ai_model: string;
+  ai_latency_ms: number;
+}
+
+export interface TrustBotStatus {
+  ai_configured: boolean;
+  ai_provider: string;
+  ai_model: string;
+  reputation_configured: boolean;
+  reputation_provider: string;
+  workspace_code: string;
 }

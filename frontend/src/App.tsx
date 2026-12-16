@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CinematicBackground } from './components/CinematicBackground';
 import { DashboardHero } from './components/DashboardHero';
 import { TopNav } from './components/TopNav';
+import { TrustBotWidget } from './components/trustbot/TrustBotWidget';
 import { ToastBanner, WorkspaceSkeleton, type ToastMessage } from './components/ui/SystemFeedback';
 const AnalysesWorkspace = lazy(() =>
   import('./components/workspaces/AnalysesWorkspace').then((m) => ({
@@ -33,6 +34,7 @@ const EvidenceWorkspace = lazy(() =>
 
 import { MotionSettingsProvider } from './context/MotionContext';
 import { useMotionSettings } from './context/motionState';
+import { TrustBotProvider } from './context/TrustBotContext';
 import { ApiError, trustApi } from './lib/api';
 import type {
   AnalysisRecord,
@@ -73,6 +75,7 @@ function TrustOSApplication() {
 
   const [firewallAnalysis, setFirewallAnalysis] = useState<AnalysisRecord | null>(null);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState<AnalysisRecord | null>(null);
+  const [prefillAnalysisText, setPrefillAnalysisText] = useState<string | null>(null);
   const { effectivelyPaused, triggerDashboardReplay } = useMotionSettings();
   const scrollPositionsRef = useRef<Record<string, number>>({});
   const activeTabRef = useRef<NavTab>(activeTab);
@@ -249,7 +252,7 @@ function TrustOSApplication() {
         </div>
       )}
 
-      <main className="relative z-10">
+      <main className={activeTab === 'dashboard' ? 'relative z-10' : 'relative z-10 pb-20'}>
         <AnimatePresence mode="wait">
           {activeTab === 'dashboard' && (
             <motion.div
@@ -274,7 +277,9 @@ function TrustOSApplication() {
               <AnalysesWorkspace
                 analyses={analyses}
                 session={session}
+                prefillText={prefillAnalysisText}
                 onAnalysisCreated={async () => {
+                  setPrefillAnalysisText(null);
                   await refreshWorkspace();
                   showToast('success', 'Intent extraction complete. Review evidence & firewall.');
                 }}
@@ -341,6 +346,14 @@ function TrustOSApplication() {
       </main>
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+      <TrustBotWidget
+        activeTab={activeTab}
+        onNavigate={handleSelectTab}
+        onStartDetailedAnalysis={(text) => {
+          setPrefillAnalysisText(text);
+          handleSelectTab('analyses');
+        }}
+      />
     </div>
   );
 }
@@ -348,7 +361,9 @@ function TrustOSApplication() {
 export default function App() {
   return (
     <MotionSettingsProvider>
-      <TrustOSApplication />
+      <TrustBotProvider>
+        <TrustOSApplication />
+      </TrustBotProvider>
     </MotionSettingsProvider>
   );
 }

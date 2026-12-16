@@ -20,7 +20,7 @@ export function ToastBanner({
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-5 right-5 z-50 flex max-w-sm flex-col items-end gap-2"
+      className="pointer-events-none fixed bottom-5 left-5 z-50 flex max-w-sm flex-col items-start gap-2"
     >
       <AnimatePresence>
         {toast && (

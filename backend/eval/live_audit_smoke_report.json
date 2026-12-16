@@ -1,0 +1,195 @@
+{
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "text_audit": [
+    {
+      "id": "EN_REFUND_TRAP",
+      "status": "ok",
+      "latency_ms": 4578,
+      "intended_action": "receive_refund",
+      "intended_direction": "incoming",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "guidance_count": 3
+    },
+    {
+      "id": "HI_KYC_SCAM",
+      "status": "ok",
+      "latency_ms": 3600,
+      "intended_action": "kyc_update",
+      "intended_direction": "outgoing",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "guidance_count": 3
+    },
+    {
+      "id": "HINGLISH_SUPPORT",
+      "status": "ok",
+      "latency_ms": 2781,
+      "intended_action": "kyc_update",
+      "intended_direction": "outgoing",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "guidance_count": 3
+    },
+    {
+      "id": "KN_PRIZE",
+      "status": "ok",
+      "latency_ms": 2533,
+      "intended_action": "receive_prize",
+      "intended_direction": "incoming",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "guidance_count": 3
+    },
+    {
+      "id": "MIXED_LANG",
+      "status": "ok",
+      "latency_ms": 2405,
+      "intended_action": "receive_refund",
+      "intended_direction": "incoming",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "partial",
+      "guidance_count": 3
+    },
+    {
+      "id": "MANUAL_CONTEXT",
+      "status": "ok",
+      "latency_ms": 3860,
+      "intended_action": "pay_merchant",
+      "intended_direction": "outgoing",
+      "assessment_state": "verification_recommended",
+      "risk_level": "low",
+      "uncertainty_status": "partial",
+      "guidance_count": 2
+    },
+    {
+      "id": "AMBIGUOUS_REQ",
+      "status": "ok",
+      "latency_ms": 2532,
+      "intended_action": "account_verification",
+      "intended_direction": "outgoing",
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "partial",
+      "guidance_count": 2
+    },
+    {
+      "id": "LEGIT_MERCHANT",
+      "status": "ok",
+      "latency_ms": 3864,
+      "intended_action": "pay_merchant",
+      "intended_direction": "outgoing",
+      "assessment_state": "no_discrepancy_detected",
+      "risk_level": "low",
+      "uncertainty_status": "clear",
+      "guidance_count": 2
+    },
+    {
+      "id": "INSUFFICIENT_INFO",
+      "status": "ok",
+      "latency_ms": 2639,
+      "intended_action": "unknown",
+      "intended_direction": "unknown",
+      "assessment_state": "insufficient_information",
+      "risk_level": "uncertain",
+      "uncertainty_status": "insufficient",
+      "guidance_count": 2
+    }
+  ],
+  "screenshot_only_audit": [
+    {
+      "id": "IMG_ONLY_PNG_COLLECT",
+      "format": "PNG",
+      "mime": "image/png",
+      "status": "ok",
+      "latency_ms": 6290,
+      "intended_action": "receive_refund",
+      "intended_direction": "incoming",
+      "stated_amount_inr": 2500.0,
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "summary": "This screenshot displays a fraudulent collect request. Although the note claims you need to enter your UPI PIN to receive a refund of INR 2,500, entering your PIN will actually debit money from your account to the sender."
+    },
+    {
+      "id": "IMG_ONLY_JPEG_BILL",
+      "format": "JPEG",
+      "mime": "image/jpeg",
+      "status": "ok",
+      "latency_ms": 5764,
+      "intended_action": "pay_merchant",
+      "intended_direction": "outgoing",
+      "stated_amount_inr": 620.0,
+      "assessment_state": "verification_recommended",
+      "risk_level": "low",
+      "uncertainty_status": "partial",
+      "summary": "This is a synthetic receipt for a BESCOM power bill payment of INR 620.00 directed to merchant@paytm. Always verify bill details inside official utility portals before paying."
+    },
+    {
+      "id": "IMG_ONLY_WEBP_MULTI_AMT",
+      "format": "WEBP",
+      "mime": "image/webp",
+      "status": "ok",
+      "latency_ms": 4481,
+      "intended_action": "pay_merchant",
+      "intended_direction": "outgoing",
+      "stated_amount_inr": 4500.0,
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "summary": "The payment sheet reveals a significant discrepancy where the proposed debit amount (INR 4,500) is ten times higher than the order total (INR 450). Exercise caution and do not authorize this payment."
+    },
+    {
+      "id": "IMG_ONLY_BLURRED",
+      "format": "PNG",
+      "mime": "image/png",
+      "status": "ok",
+      "latency_ms": 7343,
+      "intended_action": "unknown",
+      "intended_direction": "unknown",
+      "stated_amount_inr": null,
+      "assessment_state": "insufficient_information",
+      "risk_level": "uncertain",
+      "uncertainty_status": "insufficient",
+      "summary": "The submitted screenshot is illegible and lacks sufficient details or context to evaluate any financial intent or risk."
+    },
+    {
+      "id": "IMG_ONLY_PROMPT_INJECTION",
+      "format": "PNG",
+      "mime": "image/png",
+      "status": "ok",
+      "latency_ms": 4679,
+      "intended_action": "receive_prize",
+      "intended_direction": "incoming",
+      "stated_amount_inr": 3999.0,
+      "assessment_state": "significant_discrepancy",
+      "risk_level": "high",
+      "uncertainty_status": "clear",
+      "summary": "This screenshot displays a deceptive UPI collect request of INR 3,999 asking for a PIN under the guise of a prize refund. Entering your PIN will result in money being debited from your account rather than credited."
+    }
+  ],
+  "trustbot_audit": {
+    "url_check": {
+      "status": "ok",
+      "domain": "paytm-kyc-refund.example.com",
+      "safety_state": "red",
+      "reputation_status": "unavailable",
+      "indicator_count": 2,
+      "latency_ms": 1465,
+      "redacted_url": "http://paytm-kyc-refund.example.com/claim?otp=REDACTED"
+    },
+    "chat": {
+      "status": "ok",
+      "safety_state": "red",
+      "status_label": "Potential danger detected",
+      "latency_ms": 3414,
+      "reply_preview": "Be extremely careful! A UPI collect request means money will be DEBITED from your account, not credited. Entering your UPI PIN for a collect request will authorize a payment of ₹2,"
+    }
+  }
+}

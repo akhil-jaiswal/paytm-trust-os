@@ -37,12 +37,14 @@ class Settings(BaseSettings):
     max_image_upload_bytes: int = Field(default=4_194_304, ge=65_536, le=10_485_760)
     max_multipart_body_bytes: int = Field(default=5_242_880, ge=131_072, le=12_582_912)
     max_analysis_text_chars: int = Field(default=8000, ge=200, le=20000)
-    rate_limit_per_minute: int = Field(default=60, ge=5, le=600)
+    rate_limit_per_minute: int = Field(default=240, ge=20, le=1200)
     ai_rate_limit_per_minute: int = Field(default=15, ge=2, le=120)
 
     session_cookie_name: str = "trust_os_session"
     session_ttl_hours: int = Field(default=72, ge=1, le=720)
     session_cookie_secure: bool = False
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    web_risk_api_key: str | None = None
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -68,7 +70,7 @@ class Settings(BaseSettings):
             raise ValueError("Wildcard '*' is disallowed in CORS_ORIGINS when session cookies are enabled.")
         return origins
 
-    @field_validator("gemini_api_key", mode="before")
+    @field_validator("gemini_api_key", "web_risk_api_key", mode="before")
     @classmethod
     def normalize_empty_key(cls, value: object) -> str | None:
         if value is None:
@@ -79,6 +81,10 @@ class Settings(BaseSettings):
     @property
     def ai_configured(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def reputation_configured(self) -> bool:
+        return bool(self.web_risk_api_key)
 
 
 @lru_cache

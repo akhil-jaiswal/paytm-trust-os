@@ -177,23 +177,40 @@ def run_reconciliation(
                 "Confirm the exact amount and recipient identity via official channels.",
             ]
         )
-        db.add(
-            RiskAlert(
-                session_id=session.id,
-                analysis_id=linked_analysis.id if linked_analysis else None,
-                reconciliation_id=rec.id,
-                severity="high",
-                discrepancy_category=first_category,
-                title="Intent Firewall Mismatch Detected",
-                summary=top_titles,
-                evidence_reference=(
-                    f"Proposed {payload.proposed_flow_type.replace('_', ' ')} to "
-                    f"{payload.proposed_upi_id or 'N/A'}"
-                ),
-                verification_guidance=guidance,
-                review_status="unreviewed",
+        existing_alert = None
+        if linked_analysis:
+            existing_alert = db.scalar(
+                select(RiskAlert).where(
+                    RiskAlert.session_id == session.id,
+                    RiskAlert.analysis_id == linked_analysis.id,
+                    RiskAlert.discrepancy_category == first_category,
+                    RiskAlert.review_status == "unreviewed",
+                )
             )
-        )
+        if existing_alert is None:
+            db.add(
+                RiskAlert(
+                    session_id=session.id,
+                    analysis_id=linked_analysis.id if linked_analysis else None,
+                    reconciliation_id=rec.id,
+                    severity="high",
+                    discrepancy_category=first_category,
+                    title="Intent Firewall Mismatch Detected",
+                    summary=top_titles,
+                    evidence_reference=(
+                        f"Proposed {payload.proposed_flow_type.replace('_', ' ')} to "
+                        f"{payload.proposed_upi_id or 'N/A'}"
+                    ),
+                    verification_guidance=guidance,
+                    review_status="unreviewed",
+                )
+            )
+        else:
+            existing_alert.reconciliation_id = rec.id
+            existing_alert.summary = top_titles
+            existing_alert.evidence_reference = (
+                f"Proposed {payload.proposed_flow_type.replace('_', ' ')} to {payload.proposed_upi_id or 'N/A'}"
+            )
         existing_case = None
         if linked_analysis:
             existing_case = db.scalar(

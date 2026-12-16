@@ -11,6 +11,7 @@ from app.api.routes_health import router as health_router
 from app.api.routes_reconciliations import router as reconciliations_router
 from app.api.routes_resolutions import router as resolutions_router
 from app.api.routes_sessions import router as sessions_router
+from app.api.routes_trustbot import router as trustbot_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.security import RequestSizeLimitMiddleware
@@ -68,3 +69,4 @@ app.include_router(analyses_router)
 app.include_router(reconciliations_router)
 app.include_router(alerts_router)
 app.include_router(resolutions_router)
+app.include_router(trustbot_router)

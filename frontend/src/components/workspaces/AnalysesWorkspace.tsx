@@ -7,6 +7,7 @@ import {
   Download,
   FileSearch,
   Image as ImageIcon,
+  Link2,
   Loader2,
   MessageSquare,
   Mic,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
+import { useOptionalTrustBot } from '../../context/trustBotState';
 import { ANALYSIS_SAMPLE_SCENARIOS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import type {
@@ -41,6 +43,7 @@ import { IntelligenceCoreAnimation, type CorePhase } from '../IntelligenceCoreAn
 interface AnalysesWorkspaceProps {
   analyses: AnalysisRecord[];
   session: SessionStatus | null;
+  prefillText?: string | null;
   onAnalysisCreated: (record: AnalysisRecord) => Promise<void>;
   onAnalysisDeleted: (id: string) => Promise<void>;
   onSendToFirewall: (record: AnalysisRecord) => void;
@@ -89,14 +92,16 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecInstance) | null {
 export function AnalysesWorkspace({
   analyses,
   session,
+  prefillText,
   onAnalysisCreated,
   onAnalysisDeleted,
   onSendToFirewall,
   onInspectEvidence,
 }: AnalysesWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
+  const trustBot = useOptionalTrustBot();
   const [inputMode, setInputMode] = useState<InputMode>('text');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => prefillText ?? '');
   const [channel, setChannel] = useState<ChannelType>('text');
   const [language, setLanguage] = useState<LanguageCode>('en');
   const [responseLanguage, setResponseLanguage] = useState<ResponseLanguage>('auto');
@@ -291,6 +296,7 @@ export function AnalysesWorkspace({
 
     setSubmitting(true);
     setObservedStage('Evidence submitted — running PII minimization and calling Gemini provider...');
+    trustBot?.notifyAnalysisStarted();
 
     try {
       const result =
@@ -322,15 +328,21 @@ export function AnalysesWorkspace({
         `Completed validated extraction (${result.ai_model}) and deterministic assessment.`,
       );
       setActiveResult(result);
+      trustBot?.notifyAnalysisCompleted(result);
       await onAnalysisCreated(result);
     } catch (err) {
       setObservedStage('Analysis paused — transparent provider error received.');
+      const errMessage =
+        err instanceof ApiError
+          ? err.message
+          : 'Unexpected error during analysis. Please retry.';
+      trustBot?.notifyAnalysisFailed(errMessage);
       if (err instanceof ApiError) {
         setErrorState({ code: err.code, message: err.message, retryable: err.retryable });
       } else {
         setErrorState({
           code: 'UNEXPECTED_ERROR',
-          message: 'Unexpected error during analysis. Please retry.',
+          message: errMessage,
           retryable: true,
         });
       }
@@ -1100,6 +1112,28 @@ export function AnalysesWorkspace({
                       <li key={idx}>{note}</li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {/* Detected URLs routed safely to TrustBot inspector */}
+              {activeResult.detected_urls && activeResult.detected_urls.length > 0 && trustBot && (
+                <div className="rounded-xl border border-[#00BAF2]/30 bg-[#002970]/25 p-3 text-xs">
+                  <p className="font-semibold text-[#00BAF2]">
+                    URL Detected in Submitted Evidence (Inspect Safely in TrustBot)
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {activeResult.detected_urls.map((detectedUrl) => (
+                      <button
+                        key={detectedUrl}
+                        type="button"
+                        onClick={() => trustBot.openWithPrefilledUrl(detectedUrl)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#00BAF2]/40 bg-[#060D1C] px-2.5 py-1.5 font-mono text-[11px] text-[#F7FAFC] hover:border-[#00BAF2]"
+                      >
+                        <Link2 className="h-3 w-3 text-[#00BAF2]" />
+                        <span className="max-w-[260px] truncate">{detectedUrl}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

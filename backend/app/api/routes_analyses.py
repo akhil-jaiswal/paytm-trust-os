@@ -39,6 +39,7 @@ from app.services.ai_provider import AIProvider, AIProviderError
 from app.services.data_minimizer import ImageValidationError
 from app.services.pipeline_orchestrator import PipelineExecutionOutput, execute_trust_pipeline
 from app.services.reconciliation_engine import SAFETY_DISCLAIMER
+from app.services.url_inspector import extract_urls_from_text
 
 router = APIRouter(prefix="/api/v1/analyses", tags=["analyses"])
 
@@ -77,6 +78,7 @@ def _to_analysis_response(
         risk_level=record.risk_level,  # type: ignore[arg-type]
         assessment_state=record.assessment_state,  # type: ignore[arg-type]
         flagged=record.flagged,
+        detected_urls=extract_urls_from_text(record.input_excerpt),
         reconciliation=reconciliation,
         created_at=record.created_at,
     )
@@ -161,6 +163,7 @@ def _persist_or_return_analysis(
             risk_level=intent.risk_level,
             assessment_state=output.assessment_state,
             flagged=output.is_flagged,
+            detected_urls=extract_urls_from_text(minimized.cleaned_text),
             reconciliation=reconciliation_resp,
             created_at=datetime.now(UTC),
         )

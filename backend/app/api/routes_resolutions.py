@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_workspace_session
 from app.db.session import get_db
-from app.models.trust import ResolutionCase, WorkspaceSession
+from app.models.trust import AnalysisRecord, ReconciliationRecord, ResolutionCase, WorkspaceSession
 from app.schemas.trust import ResolutionCreateRequest, ResolutionResponse, ResolutionUpdateRequest
 from app.services.data_minimizer import minimize_input_text
 
@@ -50,7 +50,36 @@ def create_resolution_case(
     session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ResolutionResponse:
-    """Create a user-initiated resolution case with automatic data minimization."""
+    """Create a user-initiated resolution case with ownership checks and automatic data minimization."""
+    if payload.analysis_id is not None:
+        owned_analysis = db.scalar(
+            select(AnalysisRecord.id).where(
+                AnalysisRecord.id == payload.analysis_id,
+                AnalysisRecord.session_id == session.id,
+            )
+        )
+        if owned_analysis is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "ANALYSIS_NOT_FOUND", "message": "Referenced analysis not found in this session."},
+            )
+
+    if payload.reconciliation_id is not None:
+        owned_rec = db.scalar(
+            select(ReconciliationRecord.id).where(
+                ReconciliationRecord.id == payload.reconciliation_id,
+                ReconciliationRecord.session_id == session.id,
+            )
+        )
+        if owned_rec is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "RECONCILIATION_NOT_FOUND",
+                    "message": "Referenced reconciliation not found in this session.",
+                },
+            )
+
     min_desc = minimize_input_text(payload.incident_description, max_excerpt_chars=2000)
     default_draft = (
         payload.complaint_draft
@@ -149,3 +178,25 @@ def export_resolution_report(
         content=payload,
         headers={"Content-Disposition": f'attachment; filename="trust-os-resolution-{case.id}.json"'},
     )
+
+
+@router.delete("/{resolution_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_resolution_case(
+    resolution_id: UUID,
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    """Delete a resolution case owned by the caller's anonymous session."""
+    case = db.scalar(
+        select(ResolutionCase).where(
+            ResolutionCase.id == resolution_id,
+            ResolutionCase.session_id == session.id,
+        )
+    )
+    if case is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "RESOLUTION_NOT_FOUND", "message": "Resolution case not found."},
+        )
+    db.delete(case)
+    db.commit()

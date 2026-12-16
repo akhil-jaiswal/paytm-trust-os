@@ -1,6 +1,6 @@
 """FastAPI dependencies for anonymous session isolation, rate limiting, and AI providers."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request, Response
@@ -17,15 +17,21 @@ from app.core.security import (
 from app.db.session import get_db
 from app.models.trust import WorkspaceSession
 from app.services.ai_provider import AIProvider, GeminiProvider
+from app.services.trustbot_service import GeminiTrustBotService, TrustBotBackend
 
 
 def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    effective_samesite = (
+        "none"
+        if settings.session_cookie_secure and settings.session_cookie_samesite == "lax"
+        else settings.session_cookie_samesite
+    )
     response.set_cookie(
         key=settings.session_cookie_name,
         value=token,
         max_age=settings.session_ttl_hours * 3600,
         httponly=True,
-        samesite="lax",
+        samesite=effective_samesite,
         secure=settings.session_cookie_secure,
         path="/",
     )
@@ -36,6 +42,13 @@ def get_ai_provider(
 ) -> AIProvider:
     """Return configured AI provider instance."""
     return GeminiProvider(settings)
+
+
+def get_trustbot_service(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TrustBotBackend:
+    """Return configured TrustBot assistant & URL inspector service."""
+    return GeminiTrustBotService(settings)
 
 
 def get_workspace_session(
@@ -52,8 +65,19 @@ def get_workspace_session(
         token_hash = hash_session_token(raw_token)
         session_obj = db.scalar(select(WorkspaceSession).where(WorkspaceSession.session_token_hash == token_hash))
         if session_obj is not None:
-            session_obj.last_seen_at = datetime.now(UTC)
-            db.commit()
+            ttl_cutoff = datetime.now(UTC) - timedelta(hours=settings.session_ttl_hours)
+            last_seen = (
+                session_obj.last_seen_at.replace(tzinfo=UTC)
+                if session_obj.last_seen_at.tzinfo is None
+                else session_obj.last_seen_at
+            )
+            if last_seen < ttl_cutoff:
+                db.delete(session_obj)
+                db.commit()
+                session_obj = None
+            else:
+                session_obj.last_seen_at = datetime.now(UTC)
+                db.commit()
 
     if session_obj is None:
         new_token = generate_session_token()

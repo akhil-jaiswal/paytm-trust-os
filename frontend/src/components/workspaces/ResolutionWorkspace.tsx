@@ -7,9 +7,11 @@ import {
   Loader2,
   PlusCircle,
   Save,
+  Trash2,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
+import { useOptionalTrustBot } from '../../context/trustBotState';
 import { trustApi } from '../../lib/api';
 import type { ResolutionCase, ResolutionStatus } from '../../types/trust';
 
@@ -39,6 +41,7 @@ export function ResolutionWorkspace({
   onResolutionsChanged,
 }: ResolutionWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
+  const trustBot = useOptionalTrustBot();
   const [selectedId, setSelectedId] = useState<string | null>(resolutions[0]?.id ?? null);
   const current = resolutions.find((r) => r.id === selectedId) ?? resolutions[0] ?? null;
 
@@ -64,10 +67,11 @@ export function ResolutionWorkspace({
     setSavingId(current.id);
     setSavedNotice(null);
     try {
-      await trustApi.updateResolution(current.id, {
+      const updated = await trustApi.updateResolution(current.id, {
         complaint_draft: activeDraft,
         status: activeStatus,
       });
+      trustBot?.notifyResolutionUpdated(updated);
       await onResolutionsChanged();
       setSavedNotice('Saved case outcome and updated session resolution metrics.');
     } finally {
@@ -87,6 +91,19 @@ export function ResolutionWorkspace({
       await onResolutionsChanged();
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleDeleteCase = async (id: string) => {
+    setSavingId(id);
+    setSavedNotice(null);
+    try {
+      await trustApi.deleteResolution(id);
+      setSelectedId(null);
+      await onResolutionsChanged();
+      setSavedNotice('Deleted resolution case from this session.');
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -258,13 +275,25 @@ export function ResolutionWorkspace({
                   </h3>
                   <p className="text-xs text-[#9FB0C7]">Incident: {current.incident_description}</p>
                 </div>
-                <a
-                  href={trustApi.getResolutionExportUrl(current.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Redacted Report
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={trustApi.getResolutionExportUrl(current.id)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export Redacted Report
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Delete resolution case"
+                    disabled={savingId === current.id}
+                    onClick={() => handleDeleteCase(current.id)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-400/35 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Case
+                  </button>
+                </div>
               </div>
 
               <label className="block text-xs font-medium text-[#CBD5E1]">

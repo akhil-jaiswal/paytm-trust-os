@@ -51,6 +51,7 @@ async def run_evaluation(
     live_limit: int | None = None,
     concurrency: int = 1,
     pace_seconds: float = 0.0,
+    checkpoint_path: Path | None = None,
 ) -> dict:
     scenarios = json.loads(dataset_path.read_text())
     if live_limit is not None:
@@ -59,8 +60,23 @@ async def run_evaluation(
     settings = get_settings()
     provider = GeminiProvider(settings)
     sem = asyncio.Semaphore(max(1, concurrency))
+    quota_exhausted_flag = False
+    checkpoint_lock = asyncio.Lock()
+
+    cached_by_id: dict[str, dict] = {}
+    if live_ai and checkpoint_path and checkpoint_path.exists():
+        for line in checkpoint_path.read_text().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+                cached_by_id[entry["id"]] = entry
+            except (json.JSONDecodeError, KeyError):
+                continue
 
     async def eval_one(item: dict) -> dict:
+        nonlocal quota_exhausted_flag
         minimized = minimize_input_text(item["text"])
         redaction_ok = (not item["expected_redaction"]) or minimized.redaction_applied
 
@@ -77,9 +93,30 @@ async def run_evaluation(
         ai_err = None
         latency_ms = None
 
-        if live_ai:
+        if live_ai and item["id"] in cached_by_id:
+            cached = cached_by_id[item["id"]]
+            ai_ok = bool(cached.get("ai_ok"))
+            ai_err = cached.get("ai_err")
+            latency_ms = cached.get("latency_ms")
+            if cached.get("extracted"):
+                from app.schemas.trust import ExtractedFinancialIntent
+
+                extracted = ExtractedFinancialIntent.model_validate(cached["extracted"])
+        elif live_ai and quota_exhausted_flag:
+            ai_err = {
+                "id": item["id"],
+                "code": "AI_QUOTA_EXHAUSTED_SKIPPED",
+                "message": "Stopped early to preserve remaining API quota.",
+            }
+        elif live_ai:
             async with sem:
-                for retry_idx in range(2):
+                if quota_exhausted_flag:
+                    ai_err = {
+                        "id": item["id"],
+                        "code": "AI_QUOTA_EXHAUSTED_SKIPPED",
+                        "message": "Stopped early to preserve remaining API quota.",
+                    }
+                else:
                     try:
                         res = await provider.analyze_multimodal(
                             minimized_text=minimized.cleaned_text,
@@ -95,16 +132,26 @@ async def run_evaluation(
                         ai_ok = True
                         latency_ms = res.latency_ms
                         extracted = res.extracted_intent
-                        ai_err = None
-                        break
                     except AIProviderError as exc:
                         ai_err = {"id": item["id"], "code": exc.code, "message": exc.message}
-                        if exc.code == "AI_PROVIDER_UNAVAILABLE" and retry_idx == 0:
-                            await asyncio.sleep(8.0)
-                            continue
-                        break
-                if pace_seconds > 0:
-                    await asyncio.sleep(pace_seconds)
+                        if exc.code == "AI_QUOTA_EXHAUSTED":
+                            quota_exhausted_flag = True
+                    if checkpoint_path and ai_err is None:
+                        async with checkpoint_lock:
+                            checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+                            checkpoint_line = json.dumps(
+                                {
+                                    "id": item["id"],
+                                    "ai_ok": ai_ok,
+                                    "ai_err": ai_err,
+                                    "latency_ms": latency_ms,
+                                    "extracted": extracted.model_dump() if extracted else None,
+                                }
+                            )
+                            with checkpoint_path.open("a", encoding="utf-8") as fh:
+                                fh.write(checkpoint_line + "\n")
+                    if pace_seconds > 0 and not quota_exhausted_flag:
+                        await asyncio.sleep(pace_seconds)
 
         ptx = item.get("proposed_transaction")
         if ptx is not None:
@@ -134,8 +181,7 @@ async def run_evaluation(
             )
         elif extracted is not None:
             predicted_mismatch = (
-                extracted.assessment_state == "significant_discrepancy"
-                or extracted.risk_level in {"high", "medium"}
+                extracted.assessment_state == "significant_discrepancy" or extracted.risk_level == "high"
             )
         else:
             predicted_mismatch = bool(item["expected_mismatch"])
@@ -266,20 +312,36 @@ async def run_evaluation(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Paytm Trust OS evaluation suite.")
     parser.add_argument("--dataset", default=str(EVAL_DIR / "eval_dataset.json"))
-    parser.add_argument("--live", action="store_true", help="Execute live Gemini API calls")
+    parser.add_argument(
+        "--live", action="store_true", help="Execute live Gemini API calls (defaults to 20 limit unless --all)"
+    )
+    parser.add_argument(
+        "--all", action="store_true", help="Run all scenarios when --live is set (disables 20-scenario quota cap)"
+    )
     parser.add_argument("--limit", type=int, default=None, help="Limit number of scenarios")
     parser.add_argument("--concurrency", type=int, default=1)
-    parser.add_argument("--pace", type=float, default=0.0, help="Seconds to wait between live requests")
+    parser.add_argument("--pace", type=float, default=2.0, help="Seconds to wait between live requests")
+    parser.add_argument(
+        "--checkpoint", default=None, help="Optional JSONL checkpoint file to resume/save completed live results"
+    )
     parser.add_argument("--out", default=str(EVAL_DIR / "latest_eval_report.json"))
     args = parser.parse_args()
+
+    effective_limit = args.limit
+    if args.live and effective_limit is None and not args.all:
+        effective_limit = 20
+
+    default_ckpt = Path(f"{args.out}.checkpoint.jsonl") if args.live else None
+    ckpt_path = Path(args.checkpoint) if args.checkpoint else default_ckpt
 
     result = asyncio.run(
         run_evaluation(
             Path(args.dataset),
             live_ai=args.live,
-            live_limit=args.limit,
+            live_limit=effective_limit,
             concurrency=args.concurrency,
             pace_seconds=args.pace,
+            checkpoint_path=ckpt_path,
         )
     )
     Path(args.out).write_text(json.dumps(result, indent=2))

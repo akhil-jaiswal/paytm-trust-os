@@ -12,6 +12,9 @@ import type {
   RiskAlert,
   SandboxDecision,
   SessionStatus,
+  TrustBotChatResponse,
+  TrustBotStatus,
+  UrlCheckResponse,
   UserConfirmedDetails,
 } from '../types/trust';
 
@@ -167,5 +170,32 @@ export const trustApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  deleteResolution: (id: string) =>
+    request<void>(`/api/v1/resolutions/${id}`, { method: 'DELETE' }),
   getResolutionExportUrl: (id: string) => `${API_BASE}/api/v1/resolutions/${id}/export`,
+
+  getTrustBotStatus: () => request<TrustBotStatus>('/api/v1/trustbot/status'),
+  trustBotChat: (payload: {
+    message: string;
+    active_workspace: string;
+    response_language: string;
+    consent_ai: boolean;
+    include_session_context: boolean;
+    history: { role: 'user' | 'assistant'; content: string }[];
+    latest_url_summary?: string | null;
+  }) =>
+    request<TrustBotChatResponse>('/api/v1/trustbot/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  checkUrlSafety: (payload: {
+    url: string;
+    context?: string;
+    consent_ai: boolean;
+    response_language: string;
+  }) =>
+    request<UrlCheckResponse>('/api/v1/trustbot/url-check', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

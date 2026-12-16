@@ -39,6 +39,8 @@ ResolutionStatus = Literal[
     "closed",
 ]
 SandboxDecision = Literal["paused_to_verify", "cancelled_payment", "proceeded_in_simulation", "pending"]
+TrustBotSafetyState = Literal["cyan", "blue", "green", "amber", "red", "grey"]
+WorkspaceTabLiteral = Literal["dashboard", "analyses", "intent-firewall", "evidence", "alerts", "resolution"]
 
 
 class ExtractedFinancialIntent(BaseModel):
@@ -237,6 +239,7 @@ class AnalysisResponse(BaseModel):
     risk_level: RiskLevel
     assessment_state: AssessmentState
     flagged: bool
+    detected_urls: list[str] = Field(default_factory=list)
     reconciliation: ReconciliationResponse | None = None
     created_at: datetime
 
@@ -333,3 +336,93 @@ class HealthResponse(BaseModel):
     ai_provider: str
     ai_model: str
     environment: str
+
+
+class UrlIndicator(BaseModel):
+    """Single deterministic URL phishing or safety observation."""
+
+    code: str
+    severity: AlertSeverity
+    title: str
+    explanation: str
+
+
+class UrlCheckRequest(BaseModel):
+    """User-submitted link inspection request (never auto-fetched server-side)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(min_length=4, max_length=2000)
+    context: str | None = Field(default=None, max_length=800)
+    consent_ai: bool = False
+    response_language: ResponseLanguage = "auto"
+
+
+class UrlCheckResponse(BaseModel):
+    """Evidence-based suspicious URL inspection result driving TrustBot state."""
+
+    submitted_url_redacted: str
+    domain: str
+    scheme: str
+    ssrf_blocked: bool
+    safety_state: TrustBotSafetyState
+    status_label: str
+    reputation_status: Literal["clean", "malicious", "unavailable"]
+    reputation_provider: str
+    reputation_message: str
+    indicators: list[UrlIndicator] = Field(default_factory=list)
+    ai_explanation: str
+    missing_information: list[str] = Field(default_factory=list)
+    verification_guidance: list[str] = Field(default_factory=list)
+    safety_caveat: str
+    ai_provider: str | None = None
+    ai_model: str | None = None
+    ai_latency_ms: int | None = None
+
+
+class TrustBotChatMessageInput(BaseModel):
+    """Bounded prior turn sent by client session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1200)
+
+
+class TrustBotChatRequest(BaseModel):
+    """Contextual AI financial guardian chat request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=2, max_length=1500)
+    active_workspace: WorkspaceTabLiteral = "dashboard"
+    response_language: ResponseLanguage = "auto"
+    consent_ai: bool = False
+    include_session_context: bool = True
+    history: list[TrustBotChatMessageInput] = Field(default_factory=list, max_length=8)
+    latest_url_summary: str | None = Field(default=None, max_length=400)
+
+
+class TrustBotChatResponse(BaseModel):
+    """Structured contextual assistant guidance from Gemini."""
+
+    reply: str
+    safety_state: TrustBotSafetyState
+    status_label: str
+    suggested_workspace: WorkspaceTabLiteral | None = None
+    verification_steps: list[str] = Field(default_factory=list)
+    uncertainty_note: str | None = None
+    ai_provider: str
+    ai_model: str
+    ai_latency_ms: int
+
+
+class TrustBotStatusResponse(BaseModel):
+    """Assistant and reputation capability readiness for UI status display."""
+
+    ai_configured: bool
+    ai_provider: str
+    ai_model: str
+    reputation_configured: bool
+    reputation_provider: str
+    workspace_code: str

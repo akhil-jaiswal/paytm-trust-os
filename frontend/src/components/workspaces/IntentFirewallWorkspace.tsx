@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
+import { useOptionalTrustBot } from '../../context/trustBotState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import type {
@@ -35,6 +36,7 @@ export function IntentFirewallWorkspace({
   onReconciliationChanged,
 }: IntentFirewallWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
+  const trustBot = useOptionalTrustBot();
   const linkedIntent = linkedAnalysis?.extracted_intent ?? null;
   const [intendedAction, setIntendedAction] = useState<IntendedAction>(
     linkedIntent?.intended_action ?? 'receive_refund',
@@ -111,6 +113,7 @@ export function IntentFirewallWorkspace({
         context_notes: contextNotes.trim() || null,
       });
       setActiveRec(result);
+      trustBot?.notifyReconciliationCompleted(result);
       await onReconciliationChanged();
     } catch (err) {
       setErrorMsg(
@@ -127,6 +130,7 @@ export function IntentFirewallWorkspace({
     try {
       const updated = await trustApi.updateSandboxDecision(activeRec.id, decision);
       setActiveRec(updated);
+      trustBot?.notifySandboxDecision(updated);
       await onReconciliationChanged();
     } finally {
       setDecisionBusy(false);

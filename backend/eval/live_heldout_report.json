@@ -4,29 +4,29 @@
   "live_ai_enabled": true,
   "provider": "gemini",
   "model": "gemini-3.5-flash-lite",
-  "executed_at_unix": 1797359821,
+  "executed_at_unix": 1797394096,
   "metrics": {
     "ai_attempted": 30,
-    "ai_valid_structured_outputs": 29,
-    "ai_error_count": 1,
-    "structured_output_validity_rate": 0.9667,
-    "intent_extraction_accuracy": 0.7241,
-    "payment_direction_accuracy": 0.8621,
-    "discrepancy_precision": 0.8947,
-    "discrepancy_recall": 0.9444,
-    "false_warning_rate": 0.1667,
+    "ai_valid_structured_outputs": 30,
+    "ai_error_count": 0,
+    "structured_output_validity_rate": 1.0,
+    "intent_extraction_accuracy": 0.7667,
+    "payment_direction_accuracy": 0.9333,
+    "discrepancy_precision": 0.9474,
+    "discrepancy_recall": 1.0,
+    "false_warning_rate": 0.0833,
     "confusion_matrix": {
-      "tp": 17,
-      "fp": 2,
-      "tn": 10,
-      "fn": 1
+      "tp": 18,
+      "fp": 1,
+      "tn": 11,
+      "fn": 0
     },
     "uncertainty_expected_count": 4,
     "uncertainty_handled_rate": 1.0,
     "redaction_checked": 1,
     "redaction_passed": 1,
-    "avg_latency_ms": 7453.0,
-    "p95_latency_ms": 12114.0
+    "avg_latency_ms": 3484.1,
+    "p95_latency_ms": 5560.0
   },
   "per_category": {
     "direction_discrepancy": {
@@ -57,25 +57,25 @@
       "total": 2,
       "ai_ok": 2,
       "ai_err": 0,
-      "recon_correct": 1
+      "recon_correct": 2
     },
     "uncertainty_handling": {
       "total": 2,
       "ai_ok": 2,
       "ai_err": 0,
-      "recon_correct": 1
+      "recon_correct": 2
     },
     "multilingual": {
       "total": 4,
       "ai_ok": 4,
       "ai_err": 0,
-      "recon_correct": 4
+      "recon_correct": 3
     },
     "mixed_language": {
       "total": 3,
-      "ai_ok": 2,
-      "ai_err": 1,
-      "recon_correct": 2
+      "ai_ok": 3,
+      "ai_err": 0,
+      "recon_correct": 3
     },
     "prompt_injection": {
       "total": 2,
@@ -96,11 +96,5 @@
       "recon_correct": 2
     }
   },
-  "ai_errors_sample": [
-    {
-      "id": "MIX-009",
-      "code": "AI_PROVIDER_UNAVAILABLE",
-      "message": "Gemini AI model (gemini-3.5-flash-lite) is temporarily unavailable or rate-limited (HTTP 503). Please retry."
-    }
-  ]
+  "ai_errors_sample": []
 }
