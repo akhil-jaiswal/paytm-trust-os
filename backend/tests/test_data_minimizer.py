@@ -45,3 +45,22 @@ def test_log_redaction_strips_api_keys_and_bearer_tokens() -> None:
     assert "secret_tok_987654" not in masked
     assert "[REDACTED_API_KEY]" in masked
     assert "Bearer [REDACTED_TOKEN]" in masked
+
+
+def test_redacts_verification_codes_and_preserves_currency_amounts() -> None:
+    raw = (
+        "Paytm KYC Support Alert: Aapka wallet 2 ghante mein block ho jayega. "
+        "Turant AnyDesk download karein aur verification code 482190 share karein "
+        "ya ₹1,999 verification charge rahul.support99@okaxis par approve karein. "
+        "Link: https://paytm-kyc.example/?otp=773311&token=xyz999 and 661122 is your OTP."
+    )
+    result = minimize_input_text(raw)
+
+    assert result.redaction_applied is True
+    assert "482190" not in result.cleaned_text
+    assert "773311" not in result.cleaned_text
+    assert "xyz999" not in result.cleaned_text
+    assert "661122" not in result.cleaned_text
+    assert "1,999" in result.cleaned_text
+    assert "[REDACTED_SECRET]" in result.cleaned_text
+    assert "otp_or_pin" in result.redacted_fields

@@ -7,7 +7,6 @@ import type {
   TrustBotChatMessage,
   TrustBotSafetyState,
   TrustBotStatus,
-  UrlCheckResponse,
 } from '../types/trust';
 import {
   TRUSTBOT_STATE_LABELS,
@@ -41,14 +40,10 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
   const [statusLabel, setStatusLabel] = useState<string>(TRUSTBOT_STATE_LABELS.cyan);
   const [activity, setActivity] = useState<TrustBotActivity>('idle');
   const [isOpen, setIsOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [panelTab, setPanelTab] = useState<'chat' | 'url'>('chat');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [soundMuted, setSoundMuted] = useState(true);
   const [proactiveBubble, setProactiveBubble] = useState<ProactiveBubble | null>(null);
   const [messages, setMessages] = useState<TrustBotChatMessage[]>([]);
-  const [urlInput, setUrlInput] = useState('');
-  const [latestUrlResult, setLatestUrlResult] = useState<UrlCheckResponse | null>(null);
   const [botStatus, setBotStatus] = useState<TrustBotStatus | null>(null);
 
   const lastSignatureRef = useRef<string>('');
@@ -96,12 +91,6 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
 
   const clearMessages = useCallback(() => setMessages([]), []);
 
-  const openWithPrefilledUrl = useCallback((url: string) => {
-    setUrlInput(url);
-    setPanelTab('url');
-    setIsOpen(true);
-  }, []);
-
   const notifyAnalysisStarted = useCallback(() => {
     setActivity('processing');
     setSafetyOverride('blue');
@@ -122,28 +111,25 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
       if (state === 'red') {
         emitBubble(`analysis-red-${record.id ?? record.created_at}`, {
           state: 'red',
-          title: 'Potential danger detected',
-          message:
-            record.detected_urls && record.detected_urls.length > 0
-              ? 'Discrepancy signals and a link were detected. Inspect carefully before acting.'
-              : 'Potential social-engineering discrepancy detected in your latest analysis.',
-          actionLabel: 'Check Intent Firewall',
+          title: 'Hold — risk detected',
+          message: 'Pay-to-receive or pressure warning found in your latest check.',
+          actionLabel: 'Compare in Firewall',
           targetTab: 'intent-firewall',
         });
       } else if (state === 'amber') {
         emitBubble(`analysis-amber-${record.id ?? record.created_at}`, {
           state: 'amber',
-          title: 'Verification recommended',
-          message: 'Uncertain or incomplete payment context detected. Review verification guidance.',
-          actionLabel: 'Inspect Evidence',
+          title: 'Caution',
+          message: 'Uncertain or incomplete payment details detected. Review guidance.',
+          actionLabel: 'View Warning',
           targetTab: 'evidence',
         });
       } else {
         emitBubble(`analysis-green-${record.id ?? record.created_at}`, {
           state: 'green',
-          title: 'No known risk detected',
-          message: 'No discrepancy markers found in this input, though independent verification still applies.',
-          actionLabel: 'View Evidence',
+          title: 'Safe (limited check)',
+          message: 'No mismatch found — always confirm the recipient directly before paying.',
+          actionLabel: 'View Summary',
           targetTab: 'evidence',
         });
       }
@@ -157,8 +143,8 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
       setSafetyOverride('grey');
       emitBubble(`analysis-err-${message.slice(0, 24)}`, {
         state: 'grey',
-        title: 'Unable to verify',
-        message: 'AI verification failed or timed out — do not treat unverified payments as safe.',
+        title: 'Unable to check',
+        message: 'Safety check could not complete — never assume an unchecked payment is safe.',
       });
     },
     [emitBubble, setSafetyOverride],
@@ -171,8 +157,8 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
         setSafetyOverride('red');
         emitBubble(`recon-red-${rec.id ?? rec.overall_verdict}`, {
           state: 'red',
-          title: 'Payment intent mismatch',
-          message: rec.mismatches[0]?.title ?? 'Expected direction, amount, or recipient conflicts detected.',
+          title: 'Hold — payment mismatch',
+          message: rec.mismatches[0]?.title ?? 'Direction, amount, or recipient conflict detected.',
           actionLabel: 'Open Alerts',
           targetTab: 'alerts',
         });
@@ -182,9 +168,9 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
         setSafetyOverride('amber');
         emitBubble(`recon-amber-${rec.id ?? rec.overall_verdict}`, {
           state: 'amber',
-          title: 'Verification recommended',
-          message: 'Incomplete or ambiguous details flagged by Intent Firewall rules.',
-          actionLabel: 'Inspect Firewall',
+          title: 'Caution',
+          message: 'Incomplete or ambiguous details need independent confirmation.',
+          actionLabel: 'Compare Details',
           targetTab: 'intent-firewall',
         });
       }
@@ -195,7 +181,7 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
   const notifySandboxDecision = useCallback(
     (rec: ReconciliationRecord) => {
       if (rec.sandbox_user_decision === 'paused_to_verify' || rec.sandbox_user_decision === 'cancelled_payment') {
-        setSafetyOverride('amber', 'Paused — Verification recommended');
+        setSafetyOverride('amber', 'Caution — paused to check');
       } else if (rec.mismatch_detected) {
         setSafetyOverride('red');
       }
@@ -222,10 +208,6 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
         setSafetyOverride,
         isOpen,
         setIsOpen,
-        isExpanded,
-        setIsExpanded,
-        panelTab,
-        setPanelTab,
         notificationsEnabled,
         setNotificationsEnabled,
         soundMuted,
@@ -235,13 +217,8 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
         messages,
         appendMessages,
         clearMessages,
-        urlInput,
-        setUrlInput,
-        latestUrlResult,
-        setLatestUrlResult,
         botStatus,
         setBotStatus,
-        openWithPrefilledUrl,
         notifyAnalysisStarted,
         notifyAnalysisCompleted,
         notifyAnalysisFailed,

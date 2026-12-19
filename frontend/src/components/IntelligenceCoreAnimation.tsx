@@ -14,11 +14,11 @@ interface IntelligenceCoreAnimationProps {
 }
 
 const OBSERVABLE_STAGES = [
-  'Evidence Submitted',
-  'AI Processing',
-  'Validated Extraction',
-  'Reconciliation',
-  'Assessment',
+  'Details Added',
+  'Checking',
+  'Intent Read',
+  'Compared',
+  'Safety Result',
 ] as const;
 
 interface SpherePoint {
@@ -212,10 +212,10 @@ export function IntelligenceCoreAnimation({
         <div className="min-w-0 flex-1 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold uppercase tracking-wider text-[#00BAF2]">
-              Intelligence Region
+              Payment Safety Check
             </span>
             <span className="text-[11px] text-[#9FB0C7]">
-              {detectedLanguage ? `Language: ${detectedLanguage}` : 'Awaiting evidence'}
+              {detectedLanguage ? `Language: ${detectedLanguage}` : 'Ready when you are'}
               {latencyMs ? ` • ${latencyMs} ms` : ''}
             </span>
           </div>

@@ -2,16 +2,21 @@ import { ArrowRight, CheckCircle2, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
 import { useViewportReplay } from '../../hooks/useViewportReplay';
+import { useOptionalProductTour } from '../tour/tourState';
 import type { NavTab } from '../../types/trust';
 import { ParticleShield3D } from './ParticleShield3D';
 
 export function ParticleShieldSection({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
   const { ref, inView, visitKey } = useViewportReplay<HTMLElement>(0.18);
   const { effectivelyPaused } = useMotionSettings();
+  const productTour = useOptionalProductTour();
+  const navigateCard = (tab: NavTab) =>
+    productTour ? productTour.handleDashboardCardNavigation(tab) : onNavigate(tab);
 
   return (
     <section
       id="section-particle-shield"
+      data-tour="dashboard-scroll-start"
       ref={ref}
       className="relative mx-auto w-full max-w-[1380px] px-4 py-16 sm:px-6 sm:py-24 lg:px-8"
     >
@@ -52,7 +57,7 @@ export function ParticleShieldSection({ onNavigate }: { onNavigate: (tab: NavTab
 
             <button
               type="button"
-              onClick={() => onNavigate('analyses')}
+              onClick={() => navigateCard('analyses')}
               className="inline-flex items-center gap-2 rounded-xl border border-[#00BAF2]/40 bg-[#002970]/60 px-5 py-2.5 text-sm font-semibold text-[#F7FAFC] transition hover:bg-[#002970]"
             >
               <span>Inspect Decision Pipeline</span>

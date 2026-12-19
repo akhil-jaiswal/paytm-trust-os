@@ -6,58 +6,70 @@ import type { TrustBotActivity, TrustBotSafetyState } from '../../types/trust';
 interface TrustBotAvatarProps {
   safetyState: TrustBotSafetyState;
   activity: TrustBotActivity;
-  size?: number;
+  size?: number | 'fill';
+  welcoming?: boolean;
 }
 
 const STATE_PALETTE: Record<
   TrustBotSafetyState,
-  { stroke: string; glow: string; eyeCore: string; eyeEdge: string; brow: string }
+  { stroke: string; glow: string; eyeCore: string; eyeEdge: string; brow: string; metal: string }
 > = {
   cyan: {
-    stroke: '#22D3EE',
-    glow: 'rgba(0, 186, 242, 0.45)',
-    eyeCore: '#A5F3FC',
-    eyeEdge: '#06B6D4',
-    brow: '#67E8F9',
+    stroke: '#38BDF8',
+    glow: 'rgba(0, 186, 242, 0.5)',
+    eyeCore: '#BAE6FD',
+    eyeEdge: '#00BAF2',
+    brow: '#38BDF8',
+    metal: '#94A3B8',
   },
   blue: {
-    stroke: '#38BDF8',
-    glow: 'rgba(56, 189, 248, 0.55)',
-    eyeCore: '#BAE6FD',
+    stroke: '#00BAF2',
+    glow: 'rgba(0, 186, 242, 0.65)',
+    eyeCore: '#E0F2FE',
     eyeEdge: '#0284C7',
     brow: '#7DD3FC',
+    metal: '#94A3B8',
   },
   green: {
     stroke: '#34D399',
-    glow: 'rgba(16, 185, 129, 0.45)',
+    glow: 'rgba(16, 185, 129, 0.48)',
     eyeCore: '#A7F3D0',
     eyeEdge: '#10B981',
     brow: '#6EE7B7',
+    metal: '#94A3B8',
   },
   amber: {
     stroke: '#FBBF24',
-    glow: 'rgba(245, 158, 11, 0.45)',
+    glow: 'rgba(245, 158, 11, 0.48)',
     eyeCore: '#FDE68A',
-    eyeEdge: '#D97706',
+    eyeEdge: '#F59E0B',
     brow: '#FCD34D',
+    metal: '#94A3B8',
   },
   red: {
     stroke: '#F87171',
     glow: 'rgba(239, 68, 68, 0.55)',
     eyeCore: '#FECACA',
-    eyeEdge: '#DC2626',
+    eyeEdge: '#EF4444',
     brow: '#FCA5A5',
+    metal: '#94A3B8',
   },
   grey: {
     stroke: '#94A3B8',
-    glow: 'rgba(148, 163, 184, 0.25)',
-    eyeCore: '#CBD5E1',
+    glow: 'rgba(148, 163, 184, 0.3)',
+    eyeCore: '#E2E8F0',
     eyeEdge: '#64748B',
-    brow: '#94A3B8',
+    brow: '#CBD5E1',
+    metal: '#94A3B8',
   },
 };
 
-export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAvatarProps) {
+export function TrustBotAvatar({
+  safetyState,
+  activity,
+  size = 60,
+  welcoming = false,
+}: TrustBotAvatarProps) {
   const { effectivelyPaused } = useMotionSettings();
   const rootRef = useRef<SVGSVGElement | null>(null);
   const [gaze, setGaze] = useState({ x: 0, y: 0 });
@@ -131,29 +143,40 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
     <motion.div
       animate={
         effectivelyPaused
-          ? { y: 0 }
-          : {
-              y: [0, -2.5, 0],
-            }
+          ? { y: 0, rotate: 0 }
+          : welcoming
+            ? { y: [0, -4, 0], rotate: [0, -3, 3, 0] }
+            : { y: [0, -2.2, 0], rotate: 0 }
       }
       transition={
         effectivelyPaused
           ? { duration: 0 }
-          : { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+          : welcoming
+            ? { duration: 1.1, repeat: 1, ease: 'easeInOut' }
+            : { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
       }
-      className="relative flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size }}
+      className={
+        size === 'fill'
+          ? 'relative flex h-[96%] w-[96%] shrink-0 items-center justify-center'
+          : 'relative flex shrink-0 items-center justify-center'
+      }
+      style={size === 'fill' ? undefined : { width: size, height: size }}
     >
       <svg
         ref={rootRef}
-        viewBox="0 0 180 186"
-        width={size}
-        height={size}
+        viewBox="22 8 136 164"
+        width={size === 'fill' ? undefined : size}
+        height={size === 'fill' ? undefined : size}
         role="img"
         aria-label={`TrustBot avatar indicator (${safetyState})`}
-        className="overflow-visible select-none"
+        className={size === 'fill' ? 'h-full w-full overflow-visible select-none' : 'overflow-visible select-none'}
       >
         <defs>
+          <linearGradient id={`tb-chassis-${safetyState}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#16294D" />
+            <stop offset="52%" stopColor="#0A1730" />
+            <stop offset="100%" stopColor="#050C1B" />
+          </linearGradient>
           <radialGradient id={`tb-eye-${safetyState}`} cx="50%" cy="45%" r="55%">
             <stop offset="0%" stopColor={colors.eyeCore} />
             <stop offset="68%" stopColor={colors.eyeEdge} />
@@ -166,8 +189,8 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
           </radialGradient>
         </defs>
 
-        {/* Ground Shadow */}
-        <ellipse cx="90" cy="174" rx="34" ry="5.5" fill="rgba(2, 6, 18, 0.72)" />
+        {/* Subtle Ground Shadow */}
+        <ellipse cx="90" cy="166" rx="34" ry="4.5" fill="rgba(2, 6, 18, 0.65)" />
 
         {/* Translucent Antenna Halo (matches SwapBot aura) */}
         <circle
@@ -202,21 +225,32 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
           strokeWidth="2.2"
         />
 
-        {/* Rounded Rectangular Head Frame */}
+        {/* Rounded Rectangular Head Frame (Dark Metallic Navy) */}
         <rect
           x="40"
           y="42"
           width="100"
           height="74"
           rx="22"
-          fill="#0C1B36"
+          fill={`url(#tb-chassis-${safetyState})`}
           stroke={colors.stroke}
           strokeWidth="2.6"
           style={{ filter: `drop-shadow(0 0 8px ${colors.glow})` }}
         />
+        <rect
+          x="43"
+          y="45"
+          width="94"
+          height="68"
+          rx="19"
+          fill="none"
+          stroke={colors.metal}
+          strokeOpacity="0.28"
+          strokeWidth="1"
+        />
 
-        {/* Top Sleek Visor Bar Trim */}
-        <rect x="64" y="45" width="52" height="3.6" rx="1.8" fill={colors.brow} opacity="0.65" />
+        {/* Top Sleek Metallic Visor Bar Trim */}
+        <rect x="64" y="45" width="52" height="3.6" rx="1.8" fill={colors.metal} opacity="0.72" />
 
         {/* Dark Digital Face Screen */}
         <rect x="49" y="51" width="82" height="56" rx="16" fill="#050C1B" stroke="#1E3A5F" strokeWidth="1.2" />
@@ -298,7 +332,7 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
           width="62"
           height="35"
           rx="17"
-          fill="#0C1B36"
+          fill={`url(#tb-chassis-${safetyState})`}
           stroke={colors.stroke}
           strokeWidth="2.5"
         />
@@ -317,14 +351,14 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
           }
         />
 
-        {/* Two Floating Small Capsule Arms */}
+        {/* Two Floating Small Metallic Capsule Arms */}
         <rect
           x="41"
           y="126"
           width="12"
           height="30"
           rx="6"
-          fill="#0C1B36"
+          fill={`url(#tb-chassis-${safetyState})`}
           stroke={colors.stroke}
           strokeWidth="2.2"
         />
@@ -334,7 +368,7 @@ export function TrustBotAvatar({ safetyState, activity, size = 60 }: TrustBotAva
           width="12"
           height="30"
           rx="6"
-          fill="#0C1B36"
+          fill={`url(#tb-chassis-${safetyState})`}
           stroke={colors.stroke}
           strokeWidth="2.2"
         />

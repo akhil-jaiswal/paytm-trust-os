@@ -25,9 +25,9 @@ export type AssessmentState =
 export type UncertaintyStatus = 'clear' | 'partial' | 'insufficient';
 export type ProposedFlowType = 'pay_intent' | 'collect_request' | 'qr_scan' | 'mandate' | 'unknown';
 export type InputMode = 'text' | 'screenshot' | 'voice_transcript' | 'manual';
-export type LanguageCode = 'en' | 'hi' | 'hinglish' | 'kn';
+export type LanguageCode = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
 export type ResponseLanguage = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
-export type ChannelType = 'text' | 'conversation' | 'context';
+export type ChannelType = 'auto' | 'text' | 'conversation' | 'context';
 export type AlertSeverity = 'high' | 'medium' | 'low';
 export type AlertReviewStatus = 'unreviewed' | 'acknowledged' | 'escalated' | 'dismissed';
 export type ResolutionStatus =
@@ -190,6 +190,8 @@ export interface ResolutionCase {
   incident_description: string;
   complaint_draft: string;
   status: ResolutionStatus;
+  workflow_stage?: number;
+  draft_reviewed_at?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { useViewportReplay } from '../../hooks/useViewportReplay';
+import { useOptionalProductTour } from '../tour/tourState';
 import { trustApi } from '../../lib/api';
 import type { NavTab, ReconciliationRecord } from '../../types/trust';
 
 export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
   const { ref, inView, visitKey } = useViewportReplay<HTMLElement>(0.16);
   const { effectivelyPaused } = useMotionSettings();
+  const productTour = useOptionalProductTour();
   const [selectedPresetId, setSelectedPresetId] = useState(FIREWALL_SIMULATION_PRESETS[0].id);
   const [result, setResult] = useState<ReconciliationRecord | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showAllReasons, setShowAllReasons] = useState(false);
+
+  const navigateCard = (tab: NavTab) =>
+    productTour ? productTour.handleDashboardCardNavigation(tab) : onNavigate(tab);
 
   const selectedPreset =
     FIREWALL_SIMULATION_PRESETS.find((p) => p.id === selectedPresetId) ?? FIREWALL_SIMULATION_PRESETS[0];
@@ -41,6 +47,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
 
   const handleSelectPreset = (id: string) => {
     setLoading(true);
+    setShowAllReasons(false);
     setSelectedPresetId(id);
   };
 
@@ -60,6 +67,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
   return (
     <section
       ref={ref}
+      data-tour="dashboard-scroll-firewall"
       className="relative mx-auto w-full max-w-[1380px] px-4 py-14 sm:px-6 sm:py-20 lg:px-8"
     >
       <div className="trust-glass-card rounded-[28px] p-6 sm:p-10">
@@ -69,15 +77,15 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
               Section 03 — Payment Intent Firewall
             </span>
             <h2 className="mt-3 text-2xl font-semibold tracking-tight text-[#F7FAFC] sm:text-4xl">
-              Compare customer intent against proposed execution
+              Does this payment match what you expected?
             </h2>
             <p className="mt-1 text-xs text-amber-200">
-              Interactive Simulated Scenario — Powered by deterministic backend rules (no real money moves).
+              Interactive Simulated Scenario — Check whether a request receives or sends money (no real money moves).
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('intent-firewall')}
+            onClick={() => navigateCard('intent-firewall')}
             className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#00BAF2]/45 bg-[#002970]/65 px-5 py-3 text-sm font-semibold text-[#F7FAFC] transition hover:bg-[#002970]"
           >
             <span>Launch Intent Firewall</span>
@@ -114,7 +122,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
             className="rounded-2xl border border-[#00BAF2]/30 bg-[#060D1C]/85 p-5 lg:col-span-4"
           >
             <p className="text-xs font-semibold uppercase tracking-wider text-[#00BAF2]">
-              What the customer intends.
+              What you expected
             </p>
             <dl className="mt-3 space-y-2.5 text-xs">
               <div className="flex justify-between gap-2 rounded-lg bg-white/[0.02] px-2.5 py-1.5">
@@ -207,7 +215,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
             }`}
           >
             <p className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1]">
-              What the transaction actually does.
+              What this payment would do
             </p>
             <dl className="mt-3 space-y-2.5 text-xs">
               <div
@@ -258,13 +266,39 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
         {result && (
           <div className="mt-5 rounded-2xl border border-white/10 bg-[#060D1C]/75 p-4 text-xs">
             {result.mismatches.length > 0 ? (
-              <div className="space-y-2">
-                <p className="font-semibold text-red-300">
-                  Detected Discrepancies ({result.mismatches.length}):
-                </p>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-red-300">
+                    Key warning ({result.mismatches.length}{' '}
+                    {result.mismatches.length === 1 ? 'reason' : 'reasons'} found):
+                  </p>
+                  {result.mismatches.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllReasons((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+                    >
+                      <span>
+                        {showAllReasons
+                          ? 'Hide extra reasons'
+                          : `See all ${result.mismatches.length} reasons`}
+                      </span>
+                      {showAllReasons ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {result.mismatches.map((m) => (
-                    <div key={m.rule_code} className="rounded-xl border border-red-500/25 bg-red-500/10 p-3">
+                  {(showAllReasons ? result.mismatches : result.mismatches.slice(0, 1)).map((m) => (
+                    <div
+                      key={m.rule_code}
+                      className={`rounded-xl border border-red-500/25 bg-red-500/10 p-3 ${
+                        !showAllReasons ? 'md:col-span-2' : ''
+                      }`}
+                    >
                       <p className="font-semibold text-[#F7FAFC]">{m.title}</p>
                       <p className="mt-1 text-[#CBD5E1]">{m.explanation}</p>
                     </div>
@@ -273,7 +307,7 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
               </div>
             ) : (
               <p className="text-[#CBD5E1]">
-                No deterministic conflict detected for these simulated inputs. {result.safety_disclaimer}
+                No obvious mismatch found for these simulated details. {result.safety_disclaimer}
               </p>
             )}
           </div>

@@ -8,7 +8,6 @@ import type {
   TrustBotChatMessage,
   TrustBotSafetyState,
   TrustBotStatus,
-  UrlCheckResponse,
 } from '../types/trust';
 
 export interface ProactiveBubble {
@@ -29,10 +28,6 @@ export interface TrustBotContextValue {
 
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  isExpanded: boolean;
-  setIsExpanded: (expanded: boolean) => void;
-  panelTab: 'chat' | 'url';
-  setPanelTab: (tab: 'chat' | 'url') => void;
 
   notificationsEnabled: boolean;
   setNotificationsEnabled: (enabled: boolean) => void;
@@ -46,15 +41,9 @@ export interface TrustBotContextValue {
   appendMessages: (items: TrustBotChatMessage[]) => void;
   clearMessages: () => void;
 
-  urlInput: string;
-  setUrlInput: (val: string) => void;
-  latestUrlResult: UrlCheckResponse | null;
-  setLatestUrlResult: (res: UrlCheckResponse | null) => void;
-
   botStatus: TrustBotStatus | null;
   setBotStatus: (status: TrustBotStatus | null) => void;
 
-  openWithPrefilledUrl: (url: string) => void;
   notifyAnalysisStarted: () => void;
   notifyAnalysisCompleted: (record: AnalysisRecord) => void;
   notifyAnalysisFailed: (message: string) => void;
@@ -64,12 +53,12 @@ export interface TrustBotContextValue {
 }
 
 export const TRUSTBOT_STATE_LABELS: Record<TrustBotSafetyState, string> = {
-  cyan: 'Ready to assist',
-  blue: 'Analysing your request',
-  green: 'No known risk detected',
-  amber: 'Verification recommended',
-  red: 'Potential danger detected',
-  grey: 'Unable to verify',
+  cyan: 'Ready to help',
+  blue: 'Thinking...',
+  green: 'Safe (limited check)',
+  amber: 'Caution',
+  red: 'Hold — risk detected',
+  grey: 'Unable to check',
 };
 
 export const TrustBotContext = createContext<TrustBotContextValue | null>(null);

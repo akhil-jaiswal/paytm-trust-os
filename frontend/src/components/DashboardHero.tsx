@@ -16,10 +16,18 @@ interface DashboardHeroProps {
   analyses: AnalysisRecord[];
   loading: boolean;
   onNavigate: (tab: NavTab) => void;
+  onCardNavigate?: (tab: NavTab) => void;
 }
 
-export function DashboardHero({ stats, analyses, loading, onNavigate }: DashboardHeroProps) {
+export function DashboardHero({
+  stats,
+  analyses,
+  loading,
+  onNavigate,
+  onCardNavigate,
+}: DashboardHeroProps) {
   const { dashboardReplayToken, effectivelyPaused } = useMotionSettings();
+  const openCardTarget = onCardNavigate ?? onNavigate;
 
   const handleScrollExplore = () => {
     const target = document.getElementById('section-particle-shield');
@@ -30,7 +38,7 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
     <div key={dashboardReplayToken}>
       {/* Approved First-Screen Cinematic Hero Composition (Preserved) */}
       <div className="mx-auto flex min-h-[calc(100vh-88px)] w-full max-w-[1380px] flex-col justify-between px-4 pb-5 pt-7 sm:px-6 sm:pt-12 lg:px-8">
-        <div className="my-auto max-w-[790px] py-4 sm:py-6">
+        <div data-tour="dashboard-hero" className="my-auto max-w-[790px] py-4 sm:py-6">
           <motion.div
             initial={effectivelyPaused ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -86,7 +94,8 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
           >
             <button
               type="button"
-              onClick={() => onNavigate('analyses')}
+              data-tour="dashboard-new-analysis"
+              onClick={() => openCardTarget('analyses')}
               className="group inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-6 py-3.5 text-[0.95rem] font-semibold text-[#F7FAFC] shadow-[0_12px_32px_rgba(0,186,242,0.32)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(0,186,242,0.45)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2]"
             >
               <Play className="h-4 w-4 fill-current transition-transform group-hover:scale-110" />
@@ -95,7 +104,7 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
 
             <button
               type="button"
-              onClick={() => onNavigate('intent-firewall')}
+              onClick={() => openCardTarget('intent-firewall')}
               className="inline-flex items-center gap-2.5 rounded-xl border border-white/18 bg-[#0B152A]/75 px-6 py-3.5 text-[0.95rem] font-medium text-[#F7FAFC] backdrop-blur-md transition duration-200 hover:-translate-y-0.5 hover:border-[#00BAF2]/55 hover:bg-[#0E1C38]/85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2]"
             >
               <span>View Live Demo</span>
@@ -105,7 +114,7 @@ export function DashboardHero({ stats, analyses, loading, onNavigate }: Dashboar
         </div>
 
         <div className="space-y-4 pt-4">
-          <StatsStrip stats={stats} loading={loading} />
+          <StatsStrip stats={stats} loading={loading} onNavigate={openCardTarget} />
 
           <div className="flex flex-col items-center justify-center gap-1.5 text-center">
             <button

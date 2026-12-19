@@ -48,14 +48,17 @@ describe('IntentFirewallWorkspace', () => {
     );
 
     expect(screen.getByText('Simulation — No real money will move.')).toBeInTheDocument();
+    expect(screen.getByText('WHAT YOU EXPECTED')).toBeInTheDocument();
+    expect(screen.getByText('WHAT WOULD HAPPEN')).toBeInTheDocument();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /Run Intent Firewall Check/i }));
+    await user.click(screen.getByRole('button', { name: /Compare Payment Details/i }));
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(
-      await screen.findByText('Payment direction conflict (Expecting credit vs debit flow)'),
+      await screen.findByText(/Main reason: Payment direction conflict \(Expecting credit vs debit flow\)/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/You could lose ₹2,500 instead of receiving it\./i)).toBeInTheDocument();
     expect(onChanged).toHaveBeenCalled();
 
     spy.mockRestore();

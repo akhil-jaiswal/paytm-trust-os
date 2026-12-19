@@ -164,7 +164,13 @@ export const trustApi = {
     }),
   updateResolution: (
     id: string,
-    payload: { incident_description?: string; complaint_draft?: string; status?: ResolutionStatus },
+    payload: {
+      incident_description?: string;
+      complaint_draft?: string;
+      status?: ResolutionStatus;
+      workflow_stage?: number;
+      confirm_review?: boolean;
+    },
   ) =>
     request<ResolutionCase>(`/api/v1/resolutions/${id}`, {
       method: 'PATCH',

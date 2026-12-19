@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useViewportReplay } from '../../hooks/useViewportReplay';
+import { useOptionalProductTour } from '../tour/tourState';
 import type { AnalysisRecord, NavTab } from '../../types/trust';
 import { EvidenceGraph, type EvidenceGraphNodeData } from './EvidenceGraph';
 
@@ -72,15 +73,15 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
     label: 'Submitted Evidence',
     subtitle: 'Synthetic Demo',
     detail:
-      'Synthetic scenario: "Buyer claims ₹2,500 refund sent; click Approve on ₹2,500 UPI collect request and enter PIN."',
+      'Synthetic scenario: "Buyer claims ₹2,500 refund sent; scan QR or open payment link and enter PIN to receive ₹2,500."',
     items: ['Redacted synthetic quote', 'Urgency deadline (3 minutes)'],
     tone: 'ice',
   },
   {
     id: 'context',
     label: 'Extracted Context',
-    subtitle: 'Refund + PIN Claim',
-    detail: 'Extracted claim combines marketplace refund premise with PIN-authorized collect step.',
+    subtitle: 'Pay-to-Receive Cue',
+    detail: 'Extracted claim promises an incoming refund while asking the user to authorize an outgoing QR or payment link.',
     items: ['PII scrubbing verified', 'Language detected: en'],
     tone: 'ice',
   },
@@ -95,17 +96,17 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
   {
     id: 'transaction',
     label: 'Proposed Transaction',
-    subtitle: 'Collect Request',
-    detail: 'Proposed UPI prompt executes a debit Collect Request of INR 2,500 to vikram.pay91@okaxis.',
-    items: ['Flow type: collect_request (debit)', 'Requires UPI PIN entry'],
+    subtitle: 'Outgoing QR / Link',
+    detail: 'Proposed payment sends INR 2,500 OUT to vikram.pay91@okaxis.',
+    items: ['Flow type: outgoing QR/link payment', 'Requires UPI PIN entry'],
     tone: 'amber',
   },
   {
     id: 'discrepancy',
     label: 'Discrepancies',
     subtitle: 'Direction Conflict',
-    detail: 'Significant discrepancy: expecting incoming refund while approving an outgoing UPI debit.',
-    items: ['DIRECTION_MISMATCH (High)', 'COLLECT_TRAP_PATTERN (High)'],
+    detail: 'Hold: expecting incoming refund while authorizing an outgoing QR/link payment.',
+    items: ['DIRECTION_MISMATCH (Hold)', 'PAY_TO_RECEIVE_TRAP (Hold)'],
     tone: 'red',
   },
   {
@@ -114,8 +115,8 @@ const SYNTHETIC_DEMO_NODES: EvidenceGraphNodeData[] = [
     subtitle: '3 Safe Checks',
     detail: 'Pause transaction and verify through official channels before acting.',
     items: [
-      'Never enter UPI PIN to receive money.',
-      'Decline unknown Collect prompts.',
+      'Never scan a QR code or enter UPI PIN to receive money.',
+      'Decline unknown payment links claiming to send refunds.',
       'Check account credit directly in your banking app.',
     ],
     tone: 'cyan',
@@ -130,7 +131,10 @@ export function EvidencePreviewSection({
   onNavigate: (tab: NavTab) => void;
 }) {
   const { ref, inView, visitKey } = useViewportReplay<HTMLElement>(0.16);
+  const productTour = useOptionalProductTour();
   const [useSyntheticPreview, setUseSyntheticPreview] = useState(true);
+  const navigateCard = (tab: NavTab) =>
+    productTour ? productTour.handleDashboardCardNavigation(tab) : onNavigate(tab);
 
   const latestAnalysis = analyses[0] ?? null;
   const nodes = latestAnalysis
@@ -167,7 +171,7 @@ export function EvidencePreviewSection({
             )}
             <button
               type="button"
-              onClick={() => onNavigate('evidence')}
+              onClick={() => navigateCard('evidence')}
               className="inline-flex items-center gap-2 rounded-xl border border-[#00BAF2]/45 bg-[#002970]/65 px-5 py-2.5 text-sm font-semibold text-[#F7FAFC] hover:bg-[#002970]"
             >
               <span>Open Evidence Workspace</span>

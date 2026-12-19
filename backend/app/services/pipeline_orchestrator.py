@@ -115,6 +115,39 @@ async def execute_trust_pipeline(
         )
 
     intent = ai_result.extracted_intent
+    sanitized_intent = intent.model_copy(
+        update={
+            "claimed_purpose": minimize_input_text(intent.claimed_purpose, max_excerpt_chars=300).cleaned_text,
+            "expected_outcome": (
+                minimize_input_text(intent.expected_outcome, max_excerpt_chars=300).cleaned_text
+                if intent.expected_outcome
+                else None
+            ),
+            "observed_facts": [
+                minimize_input_text(item, max_excerpt_chars=240).cleaned_text for item in intent.observed_facts
+            ],
+            "ai_interpretations": [
+                minimize_input_text(item, max_excerpt_chars=240).cleaned_text for item in intent.ai_interpretations
+            ],
+            "supporting_evidence_quotes": [
+                minimize_input_text(item, max_excerpt_chars=240).cleaned_text
+                for item in intent.supporting_evidence_quotes
+            ],
+            "verification_guidance": [
+                minimize_input_text(item, max_excerpt_chars=240).cleaned_text
+                for item in intent.verification_guidance
+            ],
+            "summary": minimize_input_text(intent.summary, max_excerpt_chars=600).cleaned_text,
+        }
+    )
+    ai_result = AIAnalysisResult(
+        provider=ai_result.provider,
+        model=ai_result.model,
+        latency_ms=ai_result.latency_ms,
+        extracted_intent=sanitized_intent,
+        token_usage=ai_result.token_usage,
+    )
+    intent = sanitized_intent
 
     t_recon_start = time.perf_counter()
     recon_outcome: ReconciliationOutcome | None = None

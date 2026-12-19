@@ -1,14 +1,15 @@
 import { AlertTriangle, Layers, ShieldCheck, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { DashboardStats } from '../types/trust';
+import type { DashboardStats, NavTab } from '../types/trust';
 import { AnimatedNumber } from './AnimatedNumber';
 
 interface StatsStripProps {
   stats: DashboardStats | null;
   loading: boolean;
+  onNavigate?: (tab: NavTab) => void;
 }
 
-export function StatsStrip({ stats, loading }: StatsStripProps) {
+export function StatsStrip({ stats, loading, onNavigate }: StatsStripProps) {
   const totalAnalyses = stats?.total_analyses ?? 0;
   const flaggedCases = stats?.flagged_cases ?? 0;
   const intentMismatches = stats?.intent_mismatches ?? 0;
@@ -16,9 +17,22 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
   const resolvable = stats?.resolvable_cases ?? 0;
   const resolved = stats?.resolved_cases ?? 0;
 
-  const cards = [
+  const cards: {
+    id: string;
+    targetTab: NavTab;
+    label: string;
+    value: number | null;
+    suffix: string;
+    decimals: number;
+    emptyText: string;
+    note: string;
+    noteTone: string;
+    icon: typeof Layers;
+    iconWrap: string;
+  }[] = [
     {
       id: 'total-analyses',
+      targetTab: 'analyses',
       label: 'Total Analyses',
       value: totalAnalyses,
       suffix: '',
@@ -31,6 +45,7 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
     },
     {
       id: 'flagged-cases',
+      targetTab: 'alerts',
       label: 'Flagged Cases',
       value: flaggedCases,
       suffix: '',
@@ -43,6 +58,7 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
     },
     {
       id: 'intent-mismatches',
+      targetTab: 'intent-firewall',
       label: 'Intent Mismatches',
       value: intentMismatches,
       suffix: '',
@@ -58,6 +74,7 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
     },
     {
       id: 'resolution-rate',
+      targetTab: 'resolution',
       label: 'Resolution Rate',
       value: resolutionRate,
       suffix: '%',
@@ -75,6 +92,7 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
 
   return (
     <motion.section
+      data-tour="dashboard-stats"
       aria-label="Session Trust Telemetry"
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
@@ -84,18 +102,14 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-white/[0.08]">
         {cards.map((card) => {
           const Icon = card.icon;
-          return (
-            <div
-              key={card.id}
-              data-testid={`stat-${card.id}`}
-              className="flex items-center gap-4 lg:px-6 first:lg:pl-1 last:lg:pr-1"
-            >
+          const content = (
+            <>
               <div
                 className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border ${card.iconWrap}`}
               >
                 <Icon className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 text-left">
                 <p className="text-[0.8rem] font-medium text-[#CBD5E1]">{card.label}</p>
                 <div className="mt-0.5 flex items-baseline gap-2.5">
                   <span className="text-2xl font-bold tracking-tight text-[#F7FAFC] sm:text-[1.7rem]">
@@ -115,7 +129,31 @@ export function StatsStrip({ stats, loading }: StatsStripProps) {
                   {card.note}
                 </p>
               </div>
-            </div>
+            </>
+          );
+
+          if (!onNavigate) {
+            return (
+              <div
+                key={card.id}
+                data-testid={`stat-${card.id}`}
+                className="flex items-center gap-4 lg:px-6 first:lg:pl-1 last:lg:pr-1"
+              >
+                {content}
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={card.id}
+              type="button"
+              data-testid={`stat-${card.id}`}
+              onClick={() => onNavigate(card.targetTab)}
+              className="flex items-center gap-4 rounded-xl py-1 text-left transition hover:bg-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2] lg:px-6 first:lg:pl-1 last:lg:pr-1"
+            >
+              {content}
+            </button>
           );
         })}
       </div>
