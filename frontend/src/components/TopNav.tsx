@@ -2,20 +2,15 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
-  Compass,
   Menu,
-  Pause,
-  Play,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionSettings } from '../context/motionState';
-import { useOptionalProductTour } from './tour/tourState';
 import type { DashboardStats, NavTab, RiskAlert, SessionStatus } from '../types/trust';
 import { TrustShieldLogo } from './TrustShieldLogo';
 
@@ -34,8 +29,7 @@ const NAV_ITEMS: { id: NavTab; label: string }[] = [
   { id: 'analyses', label: 'Analyses' },
   { id: 'intent-firewall', label: 'Intent Firewall' },
   { id: 'evidence', label: 'Evidence' },
-  { id: 'alerts', label: 'Alerts' },
-  { id: 'resolution', label: 'Resolution' },
+  { id: 'resolution', label: 'Report Fraud' },
 ];
 
 export function TopNav({
@@ -47,11 +41,9 @@ export function TopNav({
   onResetSession,
   onClearSessionData,
 }: TopNavProps) {
-  const { effectivelyPaused, userPaused, togglePaused, triggerDashboardReplay } = useMotionSettings();
-  const productTour = useOptionalProductTour();
+  const { triggerDashboardReplay } = useMotionSettings();
   const [notifOpen, setNotifOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
-  const [statusOpen, setStatusOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<'reset' | 'clear' | null>(null);
 
@@ -60,7 +52,6 @@ export function TopNav({
       if (e.key === 'Escape') {
         setNotifOpen(false);
         setWorkspaceOpen(false);
-        setStatusOpen(false);
         setMobileMenuOpen(false);
       }
     };
@@ -73,7 +64,6 @@ export function TopNav({
   const handleNavigate = (tab: NavTab) => {
     setNotifOpen(false);
     setWorkspaceOpen(false);
-    setStatusOpen(false);
     setMobileMenuOpen(false);
     if (tab === 'dashboard') {
       triggerDashboardReplay();
@@ -147,11 +137,6 @@ export function TopNav({
                 )}
                 <span className="relative flex items-center gap-1.5 whitespace-nowrap">
                   {item.label}
-                  {item.id === 'alerts' && unreviewedCount > 0 && (
-                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/90 px-1 text-[10px] font-bold text-[#060D1C]">
-                      {unreviewedCount}
-                    </span>
-                  )}
                 </span>
               </button>
             );
@@ -160,109 +145,26 @@ export function TopNav({
 
         {/* Right Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Honest Prototype Status Indicator */}
-          <div className="relative hidden sm:block">
-            <button
-              type="button"
-              onClick={() => {
-                setStatusOpen((v) => !v);
-                setNotifOpen(false);
-                setWorkspaceOpen(false);
-              }}
-              className="flex items-center gap-2 rounded-full border border-[#00BAF2]/30 bg-[#002970]/45 px-3 py-1.5 text-xs font-medium text-[#00BAF2] transition hover:border-[#00BAF2]/55 hover:bg-[#002970]/65 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2]"
-              title="View Prototype & AI Provider Status"
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  session?.ai_configured ? 'bg-[#00BAF2]' : 'bg-amber-400'
-                } ${effectivelyPaused ? '' : 'animate-pulse'}`}
-              />
-              <span className="whitespace-nowrap">
-                {session?.prototype_label ?? 'Prototype Status'}
-              </span>
-            </button>
-
-            <AnimatePresence>
-              {statusOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.97 }}
-                  className="trust-glass-card absolute right-0 mt-3 w-80 rounded-2xl p-4 text-left shadow-2xl"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#00BAF2]">
-                        Prototype Status
-                      </p>
-                      <p className="mt-1 text-sm font-medium text-[#F7FAFC]">
-                        {session?.ai_configured
-                          ? 'Gemini AI Provider Configured'
-                          : 'Gemini API Key Not Set'}
-                      </p>
-                    </div>
-                    <ShieldCheck className="h-4 w-4 text-[#00BAF2]" />
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-[#9FB0C7]">
-                    {session?.ai_configured
-                      ? `Live structured AI inference uses ${session.ai_model} on the backend. Deterministic firewall rules work offline and online.`
-                      : 'Deterministic Intent Firewall & Sandbox work immediately. Add GEMINI_API_KEY to backend/.env to run live AI text analysis.'}
-                  </p>
-                  <p className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
-                    {session?.disclaimer ??
-                      'Independent hackathon prototype designed for the Paytm ecosystem.'}
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Animation Pause / Resume Control */}
-          <button
-            type="button"
-            onClick={togglePaused}
-            aria-label={userPaused ? 'Resume animations' : 'Pause animations'}
-            aria-pressed={userPaused}
-            title={userPaused ? 'Resume ambient motion & video' : 'Pause ambient motion & video'}
-            className={`flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2] ${
-              effectivelyPaused
-                ? 'border-amber-400/45 bg-amber-500/15 text-amber-300'
-                : 'border-white/12 bg-white/[0.04] text-[#CBD5E1] hover:border-[#00BAF2]/40 hover:text-[#F7FAFC]'
-            }`}
-          >
-            {effectivelyPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-            <span className="hidden md:inline">{effectivelyPaused ? 'Paused' : 'Motion'}</span>
-          </button>
-
-          {/* Unobtrusive Replay Tour Control */}
-          {productTour && (
-            <button
-              type="button"
-              onClick={() => productTour.replayTour(activeTab)}
-              aria-label="Replay guided tour for current page"
-              title="Replay guided tour for this page"
-              className="hidden h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 text-xs font-medium text-[#CBD5E1] transition hover:border-[#00BAF2]/45 hover:text-[#F7FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2] sm:flex"
-            >
-              <Compass className="h-3.5 w-3.5 text-[#00BAF2]" />
-              <span className="hidden xl:inline">Tour</span>
-            </button>
-          )}
-
-          {/* Notification Control */}
+          {/* Notification Bell Control (All Alert Access & Unread Count) */}
           <div className="relative">
             <button
               type="button"
-              aria-label="Session notifications"
+              aria-label={
+                unreviewedCount > 0
+                  ? `Session notifications (${unreviewedCount} unread)`
+                  : 'Session notifications'
+              }
               onClick={() => {
                 setNotifOpen((v) => !v);
                 setWorkspaceOpen(false);
-                setStatusOpen(false);
               }}
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-[#CBD5E1] transition hover:border-[#00BAF2]/40 hover:text-[#F7FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2]"
             >
               <Bell className="h-4 w-4" />
               {unreviewedCount > 0 && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-[#060D1C]" />
+                <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-[#060D1C] ring-2 ring-[#060D1C]">
+                  {unreviewedCount}
+                </span>
               )}
             </button>
 
@@ -276,10 +178,10 @@ export function TopNav({
                 >
                   <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
                     <span className="text-xs font-semibold uppercase tracking-wider text-[#F7FAFC]">
-                      Session Notifications
+                      Alerts & Notifications
                     </span>
                     <span className="text-[11px] text-[#9FB0C7]">
-                      {alerts.length} recorded
+                      {unreviewedCount > 0 ? `${unreviewedCount} unread` : `${alerts.length} recorded`}
                     </span>
                   </div>
                   {alerts.length === 0 ? (
@@ -289,7 +191,7 @@ export function TopNav({
                     </div>
                   ) : (
                     <ul className="mt-2.5 max-h-60 space-y-2 overflow-y-auto pr-1">
-                      {alerts.slice(0, 4).map((alert) => (
+                      {alerts.map((alert) => (
                         <li
                           key={alert.id}
                           className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-xs"
@@ -330,7 +232,6 @@ export function TopNav({
               onClick={() => {
                 setWorkspaceOpen((v) => !v);
                 setNotifOpen(false);
-                setStatusOpen(false);
               }}
               className="flex h-9 w-9 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.05] text-xs font-medium text-[#F7FAFC] transition hover:border-[#00BAF2]/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2] sm:w-auto sm:justify-start sm:pl-2 sm:pr-3"
               title="Anonymous Isolated Demo Workspace"
@@ -421,33 +322,13 @@ export function TopNav({
                     }`}
                   >
                     <span>{item.label}</span>
-                    {item.id === 'alerts' && unreviewedCount > 0 && (
-                      <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-[#060D1C]">
-                        {unreviewedCount}
-                      </span>
-                    )}
                   </button>
                 );
               })}
             </div>
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
-              <span>{session?.prototype_label ?? 'Prototype Mode'}</span>
-              <div className="flex items-center gap-2">
-                {productTour && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      productTour.replayTour(activeTab);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#00BAF2]/35 bg-[#002970]/60 px-2.5 py-1 text-[11px] font-medium text-[#00BAF2]"
-                  >
-                    <Compass className="h-3 w-3" />
-                    Replay Tour
-                  </button>
-                )}
-                <span className="font-mono">{session?.workspace_code ?? 'DEMO'}</span>
-              </div>
+              <span>Session workspace</span>
+              <span className="font-mono">{session?.workspace_code ?? 'DEMO'}</span>
             </div>
           </motion.div>
         )}
