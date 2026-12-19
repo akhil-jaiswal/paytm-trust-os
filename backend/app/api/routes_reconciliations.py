@@ -24,7 +24,7 @@ from app.schemas.trust import (
     ReconciliationResponse,
     SandboxDecisionUpdate,
 )
-from app.services.reconciliation_engine import SAFETY_DISCLAIMER, reconcile_transaction
+from app.services.reconciliation_engine import SAFETY_DISCLAIMER, reconcile_transaction, to_verdict_label
 
 router = APIRouter(prefix="/api/v1/reconciliations", tags=["reconciliations"])
 
@@ -58,6 +58,7 @@ def _to_reconciliation_response(rec: ReconciliationRecord) -> ReconciliationResp
         mismatches=[MismatchItem.model_validate(item) for item in rec.mismatches],
         overall_verdict=rec.overall_verdict,  # type: ignore[arg-type]
         assessment_state=_derive_assessment_state(rec.overall_verdict, rec.mismatch_detected),
+        verdict_label=to_verdict_label(_derive_assessment_state(rec.overall_verdict, rec.mismatch_detected)),
         safety_disclaimer=SAFETY_DISCLAIMER,
         sandbox_user_decision=rec.sandbox_user_decision,  # type: ignore[arg-type]
         created_at=rec.created_at,
@@ -99,6 +100,7 @@ def preview_reconciliation(
         mismatches=outcome.mismatches,
         overall_verdict=outcome.overall_verdict,  # type: ignore[arg-type]
         assessment_state=outcome.assessment_state,
+        verdict_label=to_verdict_label(outcome.assessment_state),
         safety_disclaimer=outcome.safety_disclaimer,
         sandbox_user_decision=None,
         created_at=None,

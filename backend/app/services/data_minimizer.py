@@ -9,8 +9,42 @@ from PIL import Image, UnidentifiedImageError
 
 Image.MAX_IMAGE_PIXELS = 16_000_000
 
-_SECRET_KEYWORD_PATTERN = re.compile(
-    r"(?i)\b(otp|pin|mpin|upi\s*pin|atm\s*pin|cvv|cvc|passcode|password)\b(\s*(?:is|:|=|-|code)?\s*)(\d{3,8})\b"
+_NUMERIC_SECRET_LABELS = (
+    r"upi\s*pin|atm\s*pin|mpin|otp|pin|cvv|cvc|"
+    r"यूपीआई\s*पिन|एटीएम\s*पिन|एमपिन|ओटीपी|पिन|सीवीवी|"
+    r"ಯುಪಿಐ\s*ಪಿನ್|ಎಟಿಎಂ\s*ಪಿನ್|ಎಂಪಿನ್|ಒಟಿಪಿ|ಪಿನ್|ಸಿವಿವಿ"
+)
+_ALNUM_SECRET_LABELS = (
+    r"passcode|password|"
+    r"पासवर्ड|"
+    r"ಪಾಸ್\u200cವರ್ಡ್|ಪಾಸ್ವರ್ಡ್"
+)
+_CONNECTOR_WORDS = (
+    r"(?:is|was|my|the|your|our|code|no\.?|number|value|mera|meri|mere|ka|ki|hai|"
+    r"मेरा|मेरी|मेरे|का|की|है|ನನ್ನ|ಕೋಡ್)"
+)
+_SEP = rf"(?:\s*(?::|=|-)\s*|\s+(?:{_CONNECTOR_WORDS}\s+){{0,3}})"
+_REV_SEP = rf"(?:\s+(?:{_CONNECTOR_WORDS}\s+){{1,3}}|\s*(?::|=|-)\s*)"
+
+# Unicode-safe boundaries (avoid \b bugs with Devanagari/Kannada combining marks & ZWNJ).
+_NOT_WORD_BEFORE = r"(?<![0-9A-Za-z\u0900-\u097F\u0C80-\u0CFF])"
+_NOT_WORD_AFTER = r"(?![0-9A-Za-z\u0900-\u097F\u0C80-\u0CFF])"
+
+_SECRET_KEYWORD_BEFORE_VALUE = re.compile(
+    rf"(?i){_NOT_WORD_BEFORE}({_NUMERIC_SECRET_LABELS})({_SEP})(\d{{3,8}}){_NOT_WORD_AFTER}"
+)
+_SECRET_VALUE_BEFORE_KEYWORD = re.compile(
+    rf"(?i){_NOT_WORD_BEFORE}(\d{{3,8}})({_REV_SEP})({_NUMERIC_SECRET_LABELS}){_NOT_WORD_AFTER}"
+)
+_ALNUM_SECRET_TOKEN = r"(?=\S*[\d!@#$%^&*_+\-])[^\s,;.]{4,32}"
+_ALNUM_KEYWORD_BEFORE_VALUE = re.compile(
+    rf"(?i){_NOT_WORD_BEFORE}({_ALNUM_SECRET_LABELS})({_SEP})({_ALNUM_SECRET_TOKEN})"
+)
+_ALNUM_KEYWORD_AFTER_COLON = re.compile(
+    rf"(?i){_NOT_WORD_BEFORE}({_ALNUM_SECRET_LABELS})(\s*[:=]\s*)([^\s,;.!?]{{4,32}})"
+)
+_ALNUM_VALUE_BEFORE_KEYWORD = re.compile(
+    rf"(?i){_NOT_WORD_BEFORE}({_ALNUM_SECRET_TOKEN})({_REV_SEP})({_ALNUM_SECRET_LABELS}){_NOT_WORD_AFTER}"
 )
 _AADHAAR_PATTERN = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
 _CARD_PATTERN = re.compile(r"\b(?:\d[ -]?){13,16}\b")
@@ -69,8 +103,24 @@ def minimize_input_text(raw_text: str, max_excerpt_chars: int = 500) -> Minimize
         if category not in redacted_categories:
             redacted_categories.append(category)
 
-    if _SECRET_KEYWORD_PATTERN.search(sanitized):
-        sanitized = _SECRET_KEYWORD_PATTERN.sub(r"\1\2[REDACTED_SECRET]", sanitized)
+    if _SECRET_KEYWORD_BEFORE_VALUE.search(sanitized):
+        sanitized = _SECRET_KEYWORD_BEFORE_VALUE.sub(r"\1\2[REDACTED_SECRET]", sanitized)
+        _track("otp_or_pin")
+
+    if _SECRET_VALUE_BEFORE_KEYWORD.search(sanitized):
+        sanitized = _SECRET_VALUE_BEFORE_KEYWORD.sub(r"[REDACTED_SECRET]\2\3", sanitized)
+        _track("otp_or_pin")
+
+    if _ALNUM_KEYWORD_BEFORE_VALUE.search(sanitized):
+        sanitized = _ALNUM_KEYWORD_BEFORE_VALUE.sub(r"\1\2[REDACTED_SECRET]", sanitized)
+        _track("otp_or_pin")
+
+    if _ALNUM_KEYWORD_AFTER_COLON.search(sanitized):
+        sanitized = _ALNUM_KEYWORD_AFTER_COLON.sub(r"\1\2[REDACTED_SECRET]", sanitized)
+        _track("otp_or_pin")
+
+    if _ALNUM_VALUE_BEFORE_KEYWORD.search(sanitized):
+        sanitized = _ALNUM_VALUE_BEFORE_KEYWORD.sub(r"[REDACTED_SECRET]\2\3", sanitized)
         _track("otp_or_pin")
 
     if _CARD_PATTERN.search(sanitized):

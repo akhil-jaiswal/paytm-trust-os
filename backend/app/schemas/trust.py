@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 IntendedAction = Literal[
     "pay_merchant",
+    "receive_payment",
     "receive_refund",
     "receive_prize",
     "kyc_update",
@@ -23,6 +24,7 @@ AssessmentState = Literal[
     "insufficient_information",
     "no_discrepancy_detected",
 ]
+VerdictLabel = Literal["SAFE", "CAUTION", "HOLD"]
 UncertaintyStatus = Literal["clear", "partial", "insufficient"]
 ProposedFlowType = Literal["pay_intent", "collect_request", "qr_scan", "mandate", "unknown"]
 InputMode = Literal["text", "screenshot", "voice_transcript", "manual"]
@@ -183,6 +185,7 @@ class ReconciliationResponse(BaseModel):
         "no_rule_conflict_detected",
     ]
     assessment_state: AssessmentState = "verification_recommended"
+    verdict_label: VerdictLabel | None = None
     safety_disclaimer: str
     sandbox_user_decision: SandboxDecision | None = None
     created_at: datetime | None = None
@@ -238,6 +241,7 @@ class AnalysisResponse(BaseModel):
     user_confirmed_details: UserConfirmedDetails | None = None
     risk_level: RiskLevel
     assessment_state: AssessmentState
+    verdict_label: VerdictLabel | None = None
     flagged: bool
     detected_urls: list[str] = Field(default_factory=list)
     reconciliation: ReconciliationResponse | None = None
@@ -399,6 +403,8 @@ class TrustBotChatRequest(BaseModel):
     response_language: ResponseLanguage = "auto"
     consent_ai: bool = False
     include_session_context: bool = True
+    analysis_id: UUID | None = None
+    reconciliation_id: UUID | None = None
     history: list[TrustBotChatMessageInput] = Field(default_factory=list, max_length=8)
     latest_url_summary: str | None = Field(default=None, max_length=400)
 

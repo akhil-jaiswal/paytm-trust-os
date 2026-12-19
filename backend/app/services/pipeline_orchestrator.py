@@ -42,28 +42,39 @@ def compute_combined_assessment_state(
     uncertainty_status: str,
     reconciliation: ReconciliationOutcome | None,
 ) -> AssessmentState:
-    """Determine final evidence-based assessment state; AI cannot override deterministic discrepancies."""
+    """Determine final evidence-based assessment state under deterministic firewall authority.
+
+    When reconciliation ran, HOLD (`significant_discrepancy`) requires a deterministic finding
+    inside reconciliation. An uncorroborated high-risk AI classification prevents SAFE by
+    elevating to CAUTION (`verification_recommended`) without directly forcing HOLD.
+    """
+    ai_serious = intent_state == "significant_discrepancy" or risk_level == "high"
+    ai_verification = intent_state == "verification_recommended" or risk_level == "medium"
+    ai_insufficient = (
+        intent_state == "insufficient_information"
+        or risk_level == "uncertain"
+        or uncertainty_status == "insufficient"
+    )
+
     if reconciliation is not None:
         if reconciliation.assessment_state == "significant_discrepancy":
             return "significant_discrepancy"
         if reconciliation.assessment_state == "insufficient_information":
             return "insufficient_information"
         if reconciliation.assessment_state == "verification_recommended":
-            return (
-                "significant_discrepancy"
-                if intent_state == "significant_discrepancy" or risk_level == "high"
-                else "verification_recommended"
-            )
+            return "verification_recommended"
+        # Reconciliation found no rule conflict; AI signals still prevent an unconditional SAFE.
+        if ai_insufficient:
+            return "insufficient_information"
+        if ai_serious or ai_verification or uncertainty_status == "partial":
+            return "verification_recommended"
+        return "no_discrepancy_detected"
 
-    if intent_state == "significant_discrepancy" or risk_level == "high":
+    if ai_serious:
         return "significant_discrepancy"
-    if (
-        intent_state == "insufficient_information"
-        or risk_level == "uncertain"
-        or uncertainty_status == "insufficient"
-    ):
+    if ai_insufficient:
         return "insufficient_information"
-    if intent_state == "verification_recommended" or risk_level == "medium" or uncertainty_status == "partial":
+    if ai_verification or uncertainty_status == "partial":
         return "verification_recommended"
     return "no_discrepancy_detected"
 
@@ -130,7 +141,7 @@ async def execute_trust_pipeline(
             proposed_upi_id=proposed_transaction.proposed_upi_id,
             proposed_note=proposed_transaction.proposed_note,
             extracted_intent=intent,
-            context_notes=minimized.excerpt,
+            context_notes=minimized.cleaned_text,
         )
     reconciliation_ms = max(0, int((time.perf_counter() - t_recon_start) * 1000))
 
