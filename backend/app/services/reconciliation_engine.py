@@ -52,14 +52,19 @@ _MANIPULATION_KEYWORDS = (
     "immediately",
     "blocked",
     "suspend",
+    "digital arrest",
     "arrest",
+    "guaranteed return",
+    "vip investment",
+    "double money",
     "lottery",
     "cashback",
 )
 
 SAFETY_DISCLAIMER = (
     "Simulation & deterministic check only. No discrepancy detected does not mean a payment is "
-    "verified or safe — always confirm the recipient independently before approving any real payment."
+    "verified or safe, and matching details do not prove that a recipient or investment is "
+    "genuine — always confirm the person or company independently before paying."
 )
 
 
@@ -125,18 +130,18 @@ def reconcile_transaction(
                 rule_code="DIRECTION_MISMATCH",
                 category="direction_mismatch",
                 severity="high",
-                title="Payment direction conflict (Expecting credit vs debit flow)",
+                title="Payment direction conflict (Expecting money IN vs sending money OUT)",
                 explanation=(
-                    f"Your stated intent expects incoming money ({intended_action.replace('_', ' ')}), "
-                    f"but the proposed UPI flow ({proposed_flow_type.replace('_', ' ')}) debits money "
-                    "from your account. Receiving a legitimate UPI refund or prize never requires "
-                    "approving a Collect request or entering a UPI PIN."
+                    f"You expected incoming money ({intended_action.replace('_', ' ')}), "
+                    f"but this payment screen or link ({proposed_flow_type.replace('_', ' ')}) sends money OUT "
+                    "from your account. Receiving a legitimate refund or prize never requires approving "
+                    "an outgoing payment or entering a UPI PIN."
                 ),
             )
         )
 
-    # 2. Collect request / mandate in verification or KYC context
-    if proposed_flow_type in {"collect_request", "mandate"} and intended_action in {
+    # 2. Outgoing QR / link / mandate in verification, refund, or KYC context
+    if proposed_flow_type in outgoing_flows and intended_action in {
         "kyc_update",
         "account_verification",
         "receive_refund",
@@ -147,10 +152,10 @@ def reconcile_transaction(
                 rule_code="COLLECT_TRAP_PATTERN",
                 category="direction_mismatch",
                 severity="high",
-                title="Suspicious Collect/Mandate request during verification or refund",
+                title="Pay-to-receive or verification payment request",
                 explanation=(
-                    "Legitimate KYC checks, account verification, and refunds never use UPI Collect requests "
-                    "or recurring mandates."
+                    "Legitimate KYC updates, account checks, and incoming refunds never require paying or "
+                    "authorizing an outgoing QR code, payment link, or mandate."
                 ),
             )
         )

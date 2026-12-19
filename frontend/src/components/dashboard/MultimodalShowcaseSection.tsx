@@ -10,8 +10,8 @@ const MODALITIES = [
     id: 'messages',
     title: 'Messages',
     desc: 'SMS, WhatsApp alerts, and chat threads in English, Hindi, Hinglish, and Kannada.',
-    sample: 'Example: "Click Approve on INR 2,500 collect prompt to receive refund"',
-    output: 'Extracted: expected incoming credit vs PIN-debit collect cue',
+    sample: 'Example: "Scan this QR or pay INR 2,500 link to receive refund"',
+    output: 'Extracted: expected incoming credit vs outgoing payment trap',
     icon: MessageSquare,
   },
   {
@@ -151,10 +151,10 @@ export function MultimodalShowcaseSection({ onNavigate }: { onNavigate: (tab: Na
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#00BAF2]">
-                  Structured Intent Contract
+                  Structured Payment Summary
                 </p>
                 <p className="text-sm font-medium text-[#F7FAFC]">
-                  Schema-validated extraction (zero fabricated facts)
+                  Clear check without guessing missing facts
                 </p>
               </div>
             </div>

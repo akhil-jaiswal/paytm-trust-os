@@ -5,6 +5,10 @@ import { CinematicBackground } from './components/CinematicBackground';
 import { DashboardHero } from './components/DashboardHero';
 import { TopNav } from './components/TopNav';
 import { TrustBotWidget } from './components/trustbot/TrustBotWidget';
+import { TourInvitation } from './components/tour/TourInvitation';
+import { TourOverlay } from './components/tour/TourOverlay';
+import { TourProvider } from './components/tour/TourProvider';
+import { useProductTour } from './components/tour/tourState';
 import { ToastBanner, WorkspaceSkeleton, type ToastMessage } from './components/ui/SystemFeedback';
 const AnalysesWorkspace = lazy(() =>
   import('./components/workspaces/AnalysesWorkspace').then((m) => ({
@@ -37,6 +41,7 @@ import { useMotionSettings } from './context/motionState';
 import { TrustBotProvider } from './context/TrustBotContext';
 import { ApiError, trustApi } from './lib/api';
 import type {
+  AlertSeverity,
   AnalysisRecord,
   DashboardStats,
   NavTab,
@@ -61,8 +66,14 @@ function getInitialTabFromHash(): NavTab {
   return VALID_TABS.includes(raw) ? raw : 'dashboard';
 }
 
-function TrustOSApplication() {
-  const [activeTab, setActiveTab] = useState<NavTab>(getInitialTabFromHash);
+function TrustOSInner({
+  activeTab,
+  onSelectTab,
+}: {
+  activeTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
+}) {
+  const { handleDashboardCardNavigation, notifyAppReady } = useProductTour();
   const [session, setSession] = useState<SessionStatus | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [analyses, setAnalyses] = useState<AnalysisRecord[]>([]);
@@ -76,13 +87,8 @@ function TrustOSApplication() {
   const [firewallAnalysis, setFirewallAnalysis] = useState<AnalysisRecord | null>(null);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState<AnalysisRecord | null>(null);
   const [prefillAnalysisText, setPrefillAnalysisText] = useState<string | null>(null);
-  const { effectivelyPaused, triggerDashboardReplay } = useMotionSettings();
-  const scrollPositionsRef = useRef<Record<string, number>>({});
-  const activeTabRef = useRef<NavTab>(activeTab);
-
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
+  const [preferredAlertFilter, setPreferredAlertFilter] = useState<'all' | AlertSeverity>('all');
+  const { effectivelyPaused } = useMotionSettings();
 
   const showToast = useCallback((tone: ToastMessage['tone'], message: string) => {
     setToast({ id: Date.now(), tone, message });
@@ -93,22 +99,6 @@ function TrustOSApplication() {
     const t = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(t);
   }, [toast]);
-
-  // Synchronize workspace tabs cleanly with browser Back / Forward history without full page reloads
-  useEffect(() => {
-    const onPopState = () => {
-      const nextTab = getInitialTabFromHash();
-      scrollPositionsRef.current[activeTabRef.current] = window.scrollY;
-      if (nextTab === 'dashboard') {
-        triggerDashboardReplay();
-      }
-      setActiveTab(nextTab);
-      const savedY = scrollPositionsRef.current[nextTab] ?? 0;
-      window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'auto' }));
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [triggerDashboardReplay]);
 
   const loadWorkspacePayload = useCallback(async () => {
     const [sessionData, statsData, analysesData, reconData, alertsData, resolutionData] =
@@ -173,25 +163,11 @@ function TrustOSApplication() {
     };
   }, [loadWorkspacePayload]);
 
-  const handleSelectTab = (tab: NavTab) => {
-    setToast(null);
-    scrollPositionsRef.current[activeTab] = window.scrollY;
-    if (tab !== activeTab) {
-      const targetHash = tab === 'dashboard' ? '' : `#${tab}`;
-      if (window.location.hash !== targetHash) {
-        window.history.pushState(
-          { tab },
-          '',
-          `${window.location.pathname}${window.location.search}${targetHash}`,
-        );
-      }
+  useEffect(() => {
+    if (!loadingInitial) {
+      notifyAppReady(activeTab);
     }
-    if (tab === 'dashboard') {
-      triggerDashboardReplay();
-    }
-    setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  }, [activeTab, loadingInitial, notifyAppReady]);
 
   const handleResetSession = async () => {
     const newSession = await trustApi.resetSession();
@@ -213,7 +189,15 @@ function TrustOSApplication() {
   const handleOpenAnalysisFromAlert = (analysisId: string) => {
     const found = analyses.find((a) => a.id === analysisId) ?? null;
     if (found) setEvidenceAnalysis(found);
-    handleSelectTab('evidence');
+    onSelectTab('evidence');
+  };
+
+  const handleDashboardStatCardClick = (tab: NavTab) => {
+    if (tab === 'alerts') {
+      const hasHigh = alerts.some((a) => a.severity === 'high');
+      setPreferredAlertFilter(hasHigh ? 'high' : 'all');
+    }
+    handleDashboardCardNavigation(tab);
   };
 
   return (
@@ -222,7 +206,11 @@ function TrustOSApplication() {
 
       <TopNav
         activeTab={activeTab}
-        onSelectTab={handleSelectTab}
+        onSelectTab={(tab) => {
+          setToast(null);
+          if (tab !== 'alerts') setPreferredAlertFilter('all');
+          onSelectTab(tab);
+        }}
         session={session}
         stats={stats}
         alerts={alerts}
@@ -267,7 +255,8 @@ function TrustOSApplication() {
                 stats={stats}
                 analyses={analyses}
                 loading={loadingInitial}
-                onNavigate={handleSelectTab}
+                onNavigate={onSelectTab}
+                onCardNavigate={handleDashboardStatCardClick}
               />
             </motion.div>
           )}
@@ -281,7 +270,7 @@ function TrustOSApplication() {
                 onAnalysisCreated={async () => {
                   setPrefillAnalysisText(null);
                   await refreshWorkspace();
-                  showToast('success', 'Intent extraction complete. Review evidence & firewall.');
+                  showToast('success', 'Payment check complete. Review your safety result and next steps.');
                 }}
                 onAnalysisDeleted={async () => {
                   await refreshWorkspace();
@@ -289,11 +278,11 @@ function TrustOSApplication() {
                 }}
                 onSendToFirewall={(record) => {
                   setFirewallAnalysis(record);
-                  handleSelectTab('intent-firewall');
+                  onSelectTab('intent-firewall');
                 }}
                 onInspectEvidence={(record) => {
                   setEvidenceAnalysis(record);
-                  handleSelectTab('evidence');
+                  onSelectTab('evidence');
                 }}
               />
             </Suspense>
@@ -318,7 +307,7 @@ function TrustOSApplication() {
                 stats={stats}
                 onSelectAnalysis={setEvidenceAnalysis}
                 onAnalysisConfirmed={refreshWorkspace}
-                onNavigate={handleSelectTab}
+                onNavigate={onSelectTab}
               />
             </Suspense>
           )}
@@ -326,10 +315,12 @@ function TrustOSApplication() {
           {activeTab === 'alerts' && (
             <Suspense key="alerts" fallback={<WorkspaceSkeleton />}>
               <AlertsWorkspace
+                key={`alerts-${preferredAlertFilter}`}
                 alerts={alerts}
+                initialSeverityFilter={preferredAlertFilter}
                 onAlertUpdated={refreshWorkspace}
                 onOpenAnalysis={handleOpenAnalysisFromAlert}
-                onNavigate={handleSelectTab}
+                onNavigate={onSelectTab}
               />
             </Suspense>
           )}
@@ -338,6 +329,7 @@ function TrustOSApplication() {
             <Suspense key="resolution" fallback={<WorkspaceSkeleton />}>
               <ResolutionWorkspace
                 resolutions={resolutions}
+                analyses={analyses}
                 onResolutionsChanged={refreshWorkspace}
               />
             </Suspense>
@@ -346,15 +338,71 @@ function TrustOSApplication() {
       </main>
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+      <TourInvitation />
+      <TourOverlay />
       <TrustBotWidget
         activeTab={activeTab}
-        onNavigate={handleSelectTab}
+        onNavigate={onSelectTab}
         onStartDetailedAnalysis={(text) => {
           setPrefillAnalysisText(text);
-          handleSelectTab('analyses');
+          onSelectTab('analyses');
         }}
       />
     </div>
+  );
+}
+
+function TrustOSApplication() {
+  const [activeTab, setActiveTab] = useState<NavTab>(getInitialTabFromHash);
+  const { triggerDashboardReplay } = useMotionSettings();
+  const scrollPositionsRef = useRef<Record<string, number>>({});
+  const activeTabRef = useRef<NavTab>(activeTab);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const nextTab = getInitialTabFromHash();
+      scrollPositionsRef.current[activeTabRef.current] = window.scrollY;
+      if (nextTab === 'dashboard') {
+        triggerDashboardReplay();
+      }
+      setActiveTab(nextTab);
+      const savedY = scrollPositionsRef.current[nextTab] ?? 0;
+      window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'auto' }));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [triggerDashboardReplay]);
+
+  const handleSelectTab = useCallback(
+    (tab: NavTab) => {
+      scrollPositionsRef.current[activeTabRef.current] = window.scrollY;
+      if (tab !== activeTabRef.current) {
+        const targetHash = tab === 'dashboard' ? '' : `#${tab}`;
+        if (window.location.hash !== targetHash) {
+          window.history.pushState(
+            { tab },
+            '',
+            `${window.location.pathname}${window.location.search}${targetHash}`,
+          );
+        }
+      }
+      if (tab === 'dashboard') {
+        triggerDashboardReplay();
+      }
+      setActiveTab(tab);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [triggerDashboardReplay],
+  );
+
+  return (
+    <TourProvider activeTab={activeTab} onNavigate={handleSelectTab}>
+      <TrustOSInner activeTab={activeTab} onSelectTab={handleSelectTab} />
+    </TourProvider>
   );
 }
 

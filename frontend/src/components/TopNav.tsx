@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
+  Compass,
   Menu,
   Pause,
   Play,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionSettings } from '../context/motionState';
+import { useOptionalProductTour } from './tour/tourState';
 import type { DashboardStats, NavTab, RiskAlert, SessionStatus } from '../types/trust';
 import { TrustShieldLogo } from './TrustShieldLogo';
 
@@ -46,6 +48,7 @@ export function TopNav({
   onClearSessionData,
 }: TopNavProps) {
   const { effectivelyPaused, userPaused, togglePaused, triggerDashboardReplay } = useMotionSettings();
+  const productTour = useOptionalProductTour();
   const [notifOpen, setNotifOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -231,6 +234,20 @@ export function TopNav({
             <span className="hidden md:inline">{effectivelyPaused ? 'Paused' : 'Motion'}</span>
           </button>
 
+          {/* Unobtrusive Replay Tour Control */}
+          {productTour && (
+            <button
+              type="button"
+              onClick={() => productTour.replayTour(activeTab)}
+              aria-label="Replay guided tour for current page"
+              title="Replay guided tour for this page"
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 text-xs font-medium text-[#CBD5E1] transition hover:border-[#00BAF2]/45 hover:text-[#F7FAFC] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00BAF2] sm:flex"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#00BAF2]" />
+              <span className="hidden xl:inline">Tour</span>
+            </button>
+          )}
+
           {/* Notification Control */}
           <div className="relative">
             <button
@@ -413,9 +430,24 @@ export function TopNav({
                 );
               })}
             </div>
-            <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
               <span>{session?.prototype_label ?? 'Prototype Mode'}</span>
-              <span className="font-mono">{session?.workspace_code ?? 'DEMO'}</span>
+              <div className="flex items-center gap-2">
+                {productTour && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      productTour.replayTour(activeTab);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#00BAF2]/35 bg-[#002970]/60 px-2.5 py-1 text-[11px] font-medium text-[#00BAF2]"
+                  >
+                    <Compass className="h-3 w-3" />
+                    Replay Tour
+                  </button>
+                )}
+                <span className="font-mono">{session?.workspace_code ?? 'DEMO'}</span>
+              </div>
             </div>
           </motion.div>
         )}

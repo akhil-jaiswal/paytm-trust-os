@@ -36,7 +36,7 @@ from app.schemas.trust import (
     UserConfirmedDetails,
 )
 from app.services.ai_provider import AIProvider, AIProviderError
-from app.services.data_minimizer import ImageValidationError
+from app.services.data_minimizer import ImageValidationError, minimize_input_text
 from app.services.pipeline_orchestrator import PipelineExecutionOutput, execute_trust_pipeline
 from app.services.reconciliation_engine import SAFETY_DISCLAIMER
 from app.services.url_inspector import extract_urls_from_text
@@ -89,7 +89,7 @@ def _build_default_complaint_draft(intent: ExtractedFinancialIntent, excerpt: st
     upi = intent.stated_upi_id or "Not provided"
     amount = f"INR {intent.stated_amount_inr:,.2f}" if intent.stated_amount_inr is not None else "Unspecified"
     tactics = ", ".join(intent.manipulation_tactics) or "Review required"
-    return (
+    raw_draft = (
         "INCIDENT SUMMARY (USER-EDITABLE DRAFT — NOT AN OFFICIAL SUBMISSION)\n"
         f"- Claimed Purpose: {intent.claimed_purpose}\n"
         f"- Suspected Counterparty / Handle: {counterparty} ({upi})\n"
@@ -97,10 +97,11 @@ def _build_default_complaint_draft(intent: ExtractedFinancialIntent, excerpt: st
         f"- AI-Identified Risk Signals: {tactics}\n"
         f"- Redacted Context Excerpt: {excerpt}\n\n"
         "NEXT VERIFICATION & REPORTING STEPS:\n"
-        "1. Do NOT approve pending UPI Collect requests or share OTP/UPI PIN/screen access.\n"
+        "1. Do NOT approve outgoing QR codes/payment links or share OTP/UPI PIN/screen access.\n"
         "2. Verify through the official app or bank/Paytm helpline directly.\n"
         "3. If financial loss or fraud attempt occurred, report at cybercrime.gov.in or dial 1930."
     )
+    return minimize_input_text(raw_draft, max_excerpt_chars=3900).cleaned_text
 
 
 def _persist_or_return_analysis(
@@ -361,8 +362,8 @@ async def analyze_multimodal_evidence(
     ai_provider: Annotated[AIProvider, Depends(get_ai_provider)],
     text: Annotated[str, Form()] = "",
     input_mode: Annotated[InputMode, Form()] = "screenshot",
-    channel: Annotated[ChannelType, Form()] = "context",
-    language: Annotated[LanguageCode, Form()] = "en",
+    channel: Annotated[ChannelType, Form()] = "auto",
+    language: Annotated[LanguageCode, Form()] = "auto",
     response_language: Annotated[ResponseLanguage, Form()] = "auto",
     consent_ai: Annotated[bool, Form()] = False,
     consent_persist: Annotated[bool, Form()] = True,

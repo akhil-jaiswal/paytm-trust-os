@@ -1,5 +1,6 @@
 """Resolution case tracking, user-editable drafts, and redacted report exports."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -25,6 +26,8 @@ def _to_resolution_response(row: ResolutionCase) -> ResolutionResponse:
         incident_description=row.incident_description,
         complaint_draft=row.complaint_draft,
         status=row.status,  # type: ignore[arg-type]
+        workflow_stage=row.workflow_stage,
+        draft_reviewed_at=row.draft_reviewed_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -100,6 +103,8 @@ def create_resolution_case(
         incident_description=min_desc.cleaned_text,
         complaint_draft=min_draft.cleaned_text,
         status="open",
+        workflow_stage=2,
+        draft_reviewed_at=None,
     )
     db.add(case)
     db.commit()
@@ -114,7 +119,7 @@ def update_resolution_case(
     session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ResolutionResponse:
-    """Update resolution draft or case outcome status."""
+    """Update resolution draft, Stage 1-5 review progress, or case outcome status."""
     case = db.scalar(
         select(ResolutionCase).where(
             ResolutionCase.id == resolution_id,
@@ -127,12 +132,43 @@ def update_resolution_case(
             detail={"code": "RESOLUTION_NOT_FOUND", "message": "Resolution case not found."},
         )
 
+    content_changed = False
     if payload.incident_description is not None:
-        case.incident_description = minimize_input_text(
-            payload.incident_description, max_excerpt_chars=2000
-        ).cleaned_text
+        minimized_desc = minimize_input_text(payload.incident_description, max_excerpt_chars=2000).cleaned_text
+        if minimized_desc != case.incident_description:
+            case.incident_description = minimized_desc
+            content_changed = True
     if payload.complaint_draft is not None:
-        case.complaint_draft = minimize_input_text(payload.complaint_draft, max_excerpt_chars=4000).cleaned_text
+        minimized_draft = minimize_input_text(payload.complaint_draft, max_excerpt_chars=4000).cleaned_text
+        if minimized_draft != case.complaint_draft:
+            case.complaint_draft = minimized_draft
+            content_changed = True
+
+    if payload.confirm_review is True:
+        if len(case.complaint_draft.strip()) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"code": "DRAFT_TOO_SHORT", "message": "Review requires a prepared complaint draft."},
+            )
+        case.draft_reviewed_at = datetime.now(UTC)
+        case.workflow_stage = 5
+    elif content_changed and payload.workflow_stage != 4:
+        case.draft_reviewed_at = None
+        if payload.workflow_stage is not None:
+            case.workflow_stage = min(payload.workflow_stage, 4)
+        elif case.workflow_stage >= 4:
+            case.workflow_stage = 3
+    elif payload.workflow_stage is not None:
+        if payload.workflow_stage == 5 and case.draft_reviewed_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "REVIEW_REQUIRED_BEFORE_STAGE_5",
+                    "message": "Complete Stage 4 draft review before advancing to Stage 5.",
+                },
+            )
+        case.workflow_stage = payload.workflow_stage
+
     if payload.status is not None:
         case.status = payload.status
 

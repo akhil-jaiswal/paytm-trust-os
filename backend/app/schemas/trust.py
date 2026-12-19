@@ -26,9 +26,9 @@ AssessmentState = Literal[
 UncertaintyStatus = Literal["clear", "partial", "insufficient"]
 ProposedFlowType = Literal["pay_intent", "collect_request", "qr_scan", "mandate", "unknown"]
 InputMode = Literal["text", "screenshot", "voice_transcript", "manual"]
-LanguageCode = Literal["en", "hi", "hinglish", "kn"]
+LanguageCode = Literal["auto", "en", "hi", "hinglish", "kn"]
 ResponseLanguage = Literal["auto", "en", "hi", "hinglish", "kn"]
-ChannelType = Literal["text", "conversation", "context"]
+ChannelType = Literal["auto", "text", "conversation", "context"]
 AlertSeverity = Literal["high", "medium", "low"]
 AlertReviewStatus = Literal["unreviewed", "acknowledged", "escalated", "dismissed"]
 ResolutionStatus = Literal[
@@ -126,9 +126,9 @@ class AnalyzeTextRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=10, max_length=8000)
-    channel: ChannelType = "text"
+    channel: ChannelType = "auto"
     input_mode: InputMode = "text"
-    language: LanguageCode = "en"
+    language: LanguageCode = "auto"
     response_language: ResponseLanguage = "auto"
     consent_ai: bool
     consent_persist: bool = True
@@ -277,6 +277,8 @@ class ResolutionResponse(BaseModel):
     incident_description: str
     complaint_draft: str
     status: ResolutionStatus
+    workflow_stage: int = 2
+    draft_reviewed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -293,13 +295,15 @@ class ResolutionCreateRequest(BaseModel):
 
 
 class ResolutionUpdateRequest(BaseModel):
-    """Update editable incident description, complaint draft, or outcome status."""
+    """Update editable incident description, complaint draft, stage progress, or outcome status."""
 
     model_config = ConfigDict(extra="forbid")
 
     incident_description: str | None = Field(default=None, min_length=10, max_length=2000)
     complaint_draft: str | None = Field(default=None, min_length=10, max_length=4000)
     status: ResolutionStatus | None = None
+    workflow_stage: int | None = Field(default=None, ge=1, le=5)
+    confirm_review: bool | None = None
 
 
 class DashboardStatsResponse(BaseModel):
