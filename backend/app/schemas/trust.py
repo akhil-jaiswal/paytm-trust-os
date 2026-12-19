@@ -306,6 +306,49 @@ class ResolutionUpdateRequest(BaseModel):
     confirm_review: bool | None = None
 
 
+ScamCategory = Literal[
+    "pay_to_receive",
+    "investment",
+    "digital_arrest",
+    "accidental_transfer",
+    "other",
+]
+
+
+class ReportEmailPrepareRequest(BaseModel):
+    """Request Gemini extraction and formal complaint email draft for a fraud report."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_type: Literal["session_analysis", "manual_real"] = "manual_real"
+    analysis_id: UUID | None = None
+    reconciliation_id: UUID | None = None
+    scam_category: ScamCategory = "other"
+    story: str = Field(min_length=10, max_length=2500)
+    money_lost: bool = False
+    amount_inr: str | None = Field(default=None, max_length=64)
+    transaction_date: str | None = Field(default=None, max_length=64)
+    transaction_reference: str | None = Field(default=None, max_length=128)
+    payment_app: str | None = Field(default=None, max_length=64)
+    recipient_details: str | None = Field(default=None, max_length=180)
+    consent_ai: bool = False
+
+
+class ReportEmailPrepareResponse(BaseModel):
+    """Structured Gemini fact extraction and editable complaint email preview."""
+
+    detected_language: str
+    extracted_facts: list[str]
+    missing_information: list[str]
+    email_subject: str
+    email_body: str
+    official_recipient_guidance: str
+    firewall_verdict_preserved: str | None = None
+    ai_provider: str
+    ai_model: str
+    ai_latency_ms: int
+
+
 class DashboardStatsResponse(BaseModel):
     """Real session-scoped dashboard metrics (zero fabricated counts or trends)."""
 

@@ -22,25 +22,34 @@ function makeCase(overrides: Partial<ResolutionCase> = {}): ResolutionCase {
   };
 }
 
-describe('ResolutionWorkspace Stage 1-5 Workflow', () => {
-  it('enforces Stage 2 -> Stage 3 -> Stage 4 -> Stage 5 cleanly and keeps Stage 5 locked until review confirmation', async () => {
+describe('ResolutionWorkspace 3-Step Report Fraud Flow', () => {
+  it('supports urgent money-lost notice, AI email generation, draft editing, reporting guidance, and local status updates', async () => {
     const user = userEvent.setup();
     const updateSpy = vi
       .spyOn(trustApi, 'updateResolution')
-      .mockResolvedValueOnce(makeCase({ workflow_stage: 3 }))
-      .mockResolvedValueOnce(makeCase({ workflow_stage: 4, complaint_draft: 'Updated report draft content.' }))
-      .mockResolvedValueOnce(makeCase({ workflow_stage: 4, complaint_draft: 'Updated report draft content.' }))
-      .mockResolvedValueOnce(
+      .mockResolvedValue(
         makeCase({
-          workflow_stage: 5,
-          complaint_draft: 'Updated report draft content.',
-          draft_reviewed_at: new Date().toISOString(),
-          status: 'open',
+          workflow_stage: 4,
+          complaint_draft: 'Subject: Suspected UPI Fraud\n\nEdited draft.',
         }),
       );
+    const prepareSpy = vi.spyOn(trustApi, 'prepareReportEmail').mockResolvedValueOnce({
+      detected_language: 'English',
+      extracted_facts: ['Caller asked for INR 1999 to unblock wallet.'],
+      missing_information: ['Transaction UTR / reference number'],
+      email_subject: 'Suspected UPI Payment Fraud Report — INR 1999',
+      email_body:
+        'Dear Sir/Madam,\n\nI am reporting a suspected KYC scam involving INR 1999.\nTransaction Reference: [INSERT UTR]\n\nPlease investigate.',
+      official_recipient_guidance:
+        'Send only to a verified fraud desk email from your bank or official Paytm help section.',
+      firewall_verdict_preserved: null,
+      ai_provider: 'gemini',
+      ai_model: 'gemini-3.5-flash-lite',
+      ai_latency_ms: 140,
+    });
 
     const onChanged = vi.fn().mockResolvedValue(undefined);
-    const { rerender } = render(
+    render(
       <MotionSettingsProvider>
         <ResolutionWorkspace
           resolutions={[makeCase()]}
@@ -49,57 +58,41 @@ describe('ResolutionWorkspace Stage 1-5 Workflow', () => {
       </MotionSettingsProvider>,
     );
 
-    expect(screen.getByText(/This is a personal report draft\. It has not been submitted to Paytm/i)).toBeInTheDocument();
+    // 3 essential steps are visible without clutter
+    expect(screen.getByText(/1\. Select a checked transaction or enter details/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Can you tell us how the fraud happened\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/3\. Your complaint email & official reporting steps/i)).toBeInTheDocument();
 
-    // Clicking locked Stage 5 does NOT unlock Stage 5 prematurely
-    await user.click(screen.getByRole('button', { name: /Stage 05/i }));
-    expect(screen.getByText(/Click Confirm Review & Save in Stage 4/i)).toBeInTheDocument();
+    // Urgent money-lost toggle shows 1930 priority alert immediately
+    await user.click(screen.getByLabelText(/Money has already left my account/i));
+    expect(screen.getByRole('alert')).toHaveTextContent(/1930/);
 
-    // Stage 2 -> Continue to Draft
-    await user.click(screen.getByRole('button', { name: /Continue to Draft/i }));
-    expect(updateSpy).toHaveBeenNthCalledWith(1, 'case-1', { workflow_stage: 3 });
+    // Generate complaint email via AI
+    await user.click(screen.getByRole('button', { name: /Generate Complaint Email/i }));
+    expect(prepareSpy).toHaveBeenCalledTimes(1);
+    const textarea = await screen.findByLabelText(/Editable Complaint Email/i);
+    expect((textarea as HTMLTextAreaElement).value).toContain(
+      'Subject: Suspected UPI Payment Fraud Report — INR 1999',
+    );
 
-    // Edit draft & advance Stage 3 -> Stage 4
-    const textarea = await screen.findByLabelText(/Personal Incident Report Draft/i);
+    // Edit draft & save
     await user.clear(textarea);
-    await user.type(textarea, 'Updated report draft content.');
-    await user.click(screen.getByRole('button', { name: /Review My Report/i }));
-    expect(updateSpy).toHaveBeenNthCalledWith(2, 'case-1', {
-      complaint_draft: 'Updated report draft content.',
-      workflow_stage: 4,
+    await user.type(textarea, 'Updated complaint email draft.');
+    await user.click(screen.getByRole('button', { name: /Save Draft/i }));
+    expect(updateSpy).toHaveBeenCalledWith('case-1', {
+      complaint_draft: 'Updated complaint email draft.',
+      confirm_review: true,
     });
 
-    // Stage 4 -> Edit Report preserves edits back in Stage 3
-    await user.click(await screen.findByRole('button', { name: /Edit Report/i }));
-    expect(await screen.findByLabelText(/Personal Incident Report Draft/i)).toHaveValue(
-      'Updated report draft content.',
-    );
+    // Reporting guidance & local status
+    expect(screen.getByText(/How to report officially/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/https:\/\/cybercrime\.gov\.in\//i).length).toBeGreaterThanOrEqual(1);
 
-    // Return to Stage 4 and Confirm Review & Save
-    await user.click(screen.getByRole('button', { name: /Review My Report/i }));
-    await user.click(await screen.findByRole('button', { name: /Confirm Review & Save/i }));
+    await user.selectOptions(screen.getByLabelText(/Final case status/i), 'reported_by_user');
+    await user.click(screen.getByRole('button', { name: /Save Status/i }));
+    expect(updateSpy).toHaveBeenCalledWith('case-1', { status: 'reported_by_user' });
 
-    rerender(
-      <MotionSettingsProvider>
-        <ResolutionWorkspace
-          resolutions={[
-            makeCase({
-              workflow_stage: 5,
-              complaint_draft: 'Updated report draft content.',
-              draft_reviewed_at: new Date().toISOString(),
-              status: 'open',
-            }),
-          ]}
-          onResolutionsChanged={onChanged}
-        />
-      </MotionSettingsProvider>,
-    );
-
-    // Stage 5: changing status dropdown shows unsaved notice without mutating saved status
-    const select = screen.getByLabelText(/Final Case Status/i);
-    await user.selectOptions(select, 'avoided_unsafe_payment');
-    expect(screen.getByText(/Status not saved yet/i)).toBeInTheDocument();
-
+    prepareSpy.mockRestore();
     updateSpy.mockRestore();
   });
 });

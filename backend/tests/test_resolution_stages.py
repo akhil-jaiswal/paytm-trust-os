@@ -99,3 +99,61 @@ def test_resolution_stage_4_and_5_lifecycle_and_review_invalidation(
     stats_after = client.get("/api/v1/dashboard/stats").json()
     assert stats_after["resolved_cases"] == 1
     assert stats_after["resolution_rate"] == 100.0
+
+
+def test_prepare_report_email_consent_and_mocked_gemini(
+    client_factory: Callable[[], TestClient],
+    monkeypatch,
+) -> None:
+    from app.schemas.trust import ReportEmailPrepareResponse
+
+    client = client_factory()
+
+    no_consent = client.post(
+        "/api/v1/resolutions/prepare-email",
+        json={
+            "source_type": "manual_real",
+            "scam_category": "pay_to_receive",
+            "story": "Caller sent QR claiming refund of INR 2500.",
+            "money_lost": True,
+            "consent_ai": False,
+        },
+    )
+    assert no_consent.status_code == 400
+    assert no_consent.json()["error"]["code"] == "CONSENT_REQUIRED"
+
+    async def fake_prepare(**_kwargs):
+        return ReportEmailPrepareResponse(
+            detected_language="English",
+            extracted_facts=["Caller sent a QR code claiming refund of INR 2500."],
+            missing_information=["Transaction Reference / UTR number"],
+            email_subject="Suspected Pay-to-Receive UPI Fraud Report — INR 2500",
+            email_body=(
+                "Dear Sir/Madam,\n\n"
+                "I am reporting a suspected pay-to-receive fraud involving INR 2500.\n"
+                "Transaction Reference: [INSERT UTR / REFERENCE NUMBER]\n\n"
+                "Please investigate.\nRegards,\n[YOUR NAME]"
+            ),
+            official_recipient_guidance="Use only a verified email from your bank or Paytm app help section.",
+            firewall_verdict_preserved=None,
+            ai_provider="gemini",
+            ai_model="gemini-3.5-flash-lite",
+            ai_latency_ms=110,
+        )
+
+    monkeypatch.setattr("app.api.routes_resolutions.prepare_fraud_complaint_email", fake_prepare)
+    ok_resp = client.post(
+        "/api/v1/resolutions/prepare-email",
+        json={
+            "source_type": "manual_real",
+            "scam_category": "pay_to_receive",
+            "story": "Caller sent QR claiming refund of INR 2500.",
+            "money_lost": True,
+            "amount_inr": "2500",
+            "consent_ai": True,
+        },
+    )
+    assert ok_resp.status_code == 200
+    data = ok_resp.json()
+    assert data["email_subject"].startswith("Suspected Pay-to-Receive")
+    assert "[INSERT UTR" in data["email_body"]

@@ -196,6 +196,41 @@ export interface ResolutionCase {
   updated_at: string;
 }
 
+export type ScamCategory =
+  | 'pay_to_receive'
+  | 'investment'
+  | 'digital_arrest'
+  | 'accidental_transfer'
+  | 'other';
+
+export interface ReportEmailPreparePayload {
+  source_type: 'session_analysis' | 'manual_real';
+  analysis_id?: string | null;
+  reconciliation_id?: string | null;
+  scam_category: ScamCategory;
+  story: string;
+  money_lost: boolean;
+  amount_inr?: string | null;
+  transaction_date?: string | null;
+  transaction_reference?: string | null;
+  payment_app?: string | null;
+  recipient_details?: string | null;
+  consent_ai: boolean;
+}
+
+export interface ReportEmailPrepareResponse {
+  detected_language: string;
+  extracted_facts: string[];
+  missing_information: string[];
+  email_subject: string;
+  email_body: string;
+  official_recipient_guidance: string;
+  firewall_verdict_preserved: string | null;
+  ai_provider: string;
+  ai_model: string;
+  ai_latency_ms: number;
+}
+
 export interface DashboardStats {
   workspace_code: string;
   total_analyses: number;
@@ -257,33 +292,6 @@ export interface ReconcilePayload {
 
 export type TrustBotSafetyState = 'cyan' | 'blue' | 'green' | 'amber' | 'red' | 'grey';
 export type TrustBotActivity = 'idle' | 'listening' | 'processing' | 'speaking';
-
-export interface UrlIndicator {
-  code: string;
-  severity: AlertSeverity;
-  title: string;
-  explanation: string;
-}
-
-export interface UrlCheckResponse {
-  submitted_url_redacted: string;
-  domain: string;
-  scheme: string;
-  ssrf_blocked: boolean;
-  safety_state: TrustBotSafetyState;
-  status_label: string;
-  reputation_status: 'clean' | 'malicious' | 'unavailable';
-  reputation_provider: string;
-  reputation_message: string;
-  indicators: UrlIndicator[];
-  ai_explanation: string;
-  missing_information: string[];
-  verification_guidance: string[];
-  safety_caveat: string;
-  ai_provider?: string | null;
-  ai_model?: string | null;
-  ai_latency_ms?: number | null;
-}
 
 export interface TrustBotChatMessage {
   id: string;

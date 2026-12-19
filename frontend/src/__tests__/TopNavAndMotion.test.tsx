@@ -33,28 +33,25 @@ describe('TopNav and Global Motion Control', () => {
       'Analyses',
       'Intent Firewall',
       'Evidence',
-      'Alerts',
-      'Resolution',
+      'Report Fraud',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
 
-    expect(screen.getByText('Prototype • AI Key Needed')).toBeInTheDocument();
+    expect(screen.queryByText('Prototype • AI Key Needed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pause animations/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Replay guided tour for current page/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('DEMO-42F9')).toBeInTheDocument();
-
-    const pauseBtn = screen.getByRole('button', { name: /Pause animations/i });
-    expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /Session notifications/i })).toBeInTheDocument();
 
     const user = userEvent.setup();
-    await user.click(pauseBtn);
+    await user.click(screen.getByRole('button', { name: /Session notifications/i }));
+    await user.click(screen.getByRole('button', { name: /Open Alerts Workspace/i }));
+    expect(onSelectTab).toHaveBeenCalledWith('alerts');
 
-    const resumeBtn = screen.getByRole('button', { name: /Resume animations/i });
-    expect(resumeBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(document.documentElement.getAttribute('data-animations-paused')).toBe('true');
-
-    // Resume and verify background-tab visibilitychange pauses motion automatically
-    await user.click(resumeBtn);
-    expect(document.documentElement.getAttribute('data-animations-paused')).toBe('false');
+    // System background-tab visibilitychange still pauses motion automatically
     act(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       document.dispatchEvent(new Event('visibilitychange'));

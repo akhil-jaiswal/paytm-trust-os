@@ -10,10 +10,19 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_workspace_session
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.trust import AnalysisRecord, ReconciliationRecord, ResolutionCase, WorkspaceSession
-from app.schemas.trust import ResolutionCreateRequest, ResolutionResponse, ResolutionUpdateRequest
+from app.schemas.trust import (
+    ReportEmailPrepareRequest,
+    ReportEmailPrepareResponse,
+    ResolutionCreateRequest,
+    ResolutionResponse,
+    ResolutionUpdateRequest,
+)
+from app.services.ai_provider import AIProviderError
 from app.services.data_minimizer import minimize_input_text
+from app.services.report_email_service import prepare_fraud_complaint_email
 
 router = APIRouter(prefix="/api/v1/resolutions", tags=["resolutions"])
 
@@ -236,3 +245,78 @@ def delete_resolution_case(
         )
     db.delete(case)
     db.commit()
+
+
+@router.post("/prepare-email", response_model=ReportEmailPrepareResponse)
+async def prepare_report_email(
+    payload: ReportEmailPrepareRequest,
+    session: Annotated[WorkspaceSession, Depends(get_workspace_session)],
+    db: Annotated[Session, Depends(get_db)],
+) -> ReportEmailPrepareResponse:
+    """Use Gemini to extract grounded facts and prepare an editable formal complaint email."""
+    if not payload.consent_ai:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "CONSENT_REQUIRED",
+                "message": "Explicit AI processing consent is required before preparing an AI email draft.",
+            },
+        )
+
+    linked_summary: str | None = None
+    firewall_verdict: str | None = None
+
+    if payload.analysis_id is not None:
+        analysis = db.scalar(
+            select(AnalysisRecord).where(
+                AnalysisRecord.id == payload.analysis_id,
+                AnalysisRecord.session_id == session.id,
+            )
+        )
+        if analysis is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "ANALYSIS_NOT_FOUND", "message": "Referenced analysis not found in this session."},
+            )
+        linked_summary = f"Session check ({analysis.assessment_state}): {analysis.user_intent_summary}"
+
+    if payload.reconciliation_id is not None:
+        rec = db.scalar(
+            select(ReconciliationRecord).where(
+                ReconciliationRecord.id == payload.reconciliation_id,
+                ReconciliationRecord.session_id == session.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "RECONCILIATION_NOT_FOUND",
+                    "message": "Referenced reconciliation not found in this session.",
+                },
+            )
+        firewall_verdict = (
+            f"{rec.assessment_state} (verdict: {rec.overall_verdict}, mismatch_detected={rec.mismatch_detected})"
+        )
+
+    settings = get_settings()
+    try:
+        return await prepare_fraud_complaint_email(
+            settings=settings,
+            source_type=payload.source_type,
+            scam_category=payload.scam_category,
+            story=payload.story,
+            money_lost=payload.money_lost,
+            amount_inr=payload.amount_inr,
+            transaction_date=payload.transaction_date,
+            transaction_reference=payload.transaction_reference,
+            payment_app=payload.payment_app,
+            recipient_details=payload.recipient_details,
+            linked_analysis_summary=linked_summary,
+            firewall_verdict=firewall_verdict,
+        )
+    except AIProviderError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message, "retryable": exc.retryable},
+        ) from exc

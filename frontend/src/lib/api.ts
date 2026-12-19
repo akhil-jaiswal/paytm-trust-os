@@ -14,7 +14,6 @@ import type {
   SessionStatus,
   TrustBotChatResponse,
   TrustBotStatus,
-  UrlCheckResponse,
   UserConfirmedDetails,
 } from '../types/trust';
 
@@ -179,6 +178,11 @@ export const trustApi = {
   deleteResolution: (id: string) =>
     request<void>(`/api/v1/resolutions/${id}`, { method: 'DELETE' }),
   getResolutionExportUrl: (id: string) => `${API_BASE}/api/v1/resolutions/${id}/export`,
+  prepareReportEmail: (payload: import('../types/trust').ReportEmailPreparePayload) =>
+    request<import('../types/trust').ReportEmailPrepareResponse>('/api/v1/resolutions/prepare-email', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   getTrustBotStatus: () => request<TrustBotStatus>('/api/v1/trustbot/status'),
   trustBotChat: (payload: {
@@ -191,16 +195,6 @@ export const trustApi = {
     latest_url_summary?: string | null;
   }) =>
     request<TrustBotChatResponse>('/api/v1/trustbot/chat', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-  checkUrlSafety: (payload: {
-    url: string;
-    context?: string;
-    consent_ai: boolean;
-    response_language: string;
-  }) =>
-    request<UrlCheckResponse>('/api/v1/trustbot/url-check', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
