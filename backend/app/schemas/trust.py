@@ -298,7 +298,7 @@ class ResolutionCreateRequest(BaseModel):
     analysis_id: UUID | None = None
     reconciliation_id: UUID | None = None
     incident_description: str = Field(min_length=10, max_length=2000)
-    complaint_draft: str | None = Field(default=None, max_length=4000)
+    complaint_draft: str | None = Field(default=None, max_length=8000)
 
 
 class ResolutionUpdateRequest(BaseModel):
@@ -307,7 +307,7 @@ class ResolutionUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     incident_description: str | None = Field(default=None, min_length=10, max_length=2000)
-    complaint_draft: str | None = Field(default=None, min_length=10, max_length=4000)
+    complaint_draft: str | None = Field(default=None, min_length=10, max_length=8000)
     status: ResolutionStatus | None = None
     workflow_stage: int | None = Field(default=None, ge=1, le=5)
     confirm_review: bool | None = None
@@ -338,6 +338,9 @@ class ReportEmailPrepareRequest(BaseModel):
     transaction_reference: str | None = Field(default=None, max_length=128)
     payment_app: str | None = Field(default=None, max_length=64)
     recipient_details: str | None = Field(default=None, max_length=180)
+    sender_name: str | None = Field(default=None, max_length=120)
+    additional_context: str | None = Field(default=None, max_length=2000)
+    confirmed_attachments: list[str] = Field(default_factory=list, max_length=10)
     consent_ai: bool = False
 
     @field_validator("amount_inr")
@@ -357,12 +360,25 @@ class ReportEmailPrepareRequest(BaseModel):
         return cleaned
 
 
+class ChecklistCategoryStatus(BaseModel):
+    """Category-grouped information checklist separating provided, missing, and optional items."""
+
+    category: str = Field(min_length=2, max_length=80)
+    provided: list[str] = Field(default_factory=list, max_length=12)
+    missing: list[str] = Field(default_factory=list, max_length=12)
+    optional_or_na: list[str] = Field(default_factory=list, max_length=12)
+
+
 class ReportEmailPrepareResponse(BaseModel):
     """Structured Gemini fact extraction and editable complaint email preview."""
 
     detected_language: str
+    incident_type: str | None = None
+    recommended_recipient: str | None = None
     extracted_facts: list[str]
     missing_information: list[str]
+    information_checklist: list[ChecklistCategoryStatus] = Field(default_factory=list)
+    important_next_steps: list[str] = Field(default_factory=list)
     email_subject: str
     email_body: str
     official_recipient_guidance: str
