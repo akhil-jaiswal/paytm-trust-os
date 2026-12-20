@@ -69,6 +69,10 @@ _COERCIVE_THREAT_RE = re.compile(
     r"blocked tonight|suspended tonight|suspend your|power disconnection|electricity cut)\b",
     re.IGNORECASE,
 )
+_DIGITAL_ARREST_RE = re.compile(
+    r"\b(?:digital arrest|cyber arrest|virtual arrest|skype arrest|video call arrest)\b",
+    re.IGNORECASE,
+)
 _VERIFICATION_TRANSFER_RE = re.compile(
     r"\b(?:verification (?:transfer|payment|fee|account|deposit|charge)|safe account|"
     r"clearance (?:fee|transfer|payment)|transfer (?:funds|money) to verify|"
@@ -492,14 +496,11 @@ def reconcile_transaction(
             )
         )
 
-    # 2. Unexpected payment-request or auto-debit mandate during verification/refund/KYC
-    if proposed_flow_type in {"collect_request", "mandate"} and intended_action in {
-        "kyc_update",
-        "account_verification",
-        "receive_payment",
-        "receive_refund",
-        "receive_prize",
-    }:
+    # 2. Unexpected outgoing payment, payment-request, or auto-debit mandate during verification/refund/KYC
+    if (proposed_flow_type in outgoing_flows and intended_action in {"kyc_update", "account_verification"}) or (
+        proposed_flow_type in {"collect_request", "mandate"}
+        and intended_action in {"receive_payment", "receive_refund", "receive_prize"}
+    ):
         mismatches.append(
             MismatchItem(
                 rule_code="COLLECT_TRAP_PATTERN",
@@ -508,7 +509,7 @@ def reconcile_transaction(
                 title="Pay-to-receive or verification payment request",
                 explanation=(
                     "Legitimate KYC checks, account verification, and incoming refunds never require "
-                    "approving an outgoing payment link, merchant payment request, or auto-debit mandate."
+                    "approving an outgoing QR scan, payment link, payment request, or auto-debit mandate."
                 ),
             )
         )
@@ -705,9 +706,19 @@ def reconcile_transaction(
             )
         )
 
-    # 6. Missing verification details / malformed UPI ID
+    # 6. Missing verification details / malformed UPI ID / incomplete intent or unknown flow
     missing_fields: list[str] = []
-    if proposed_flow_type in outgoing_flows:
+    if intended_direction == "unknown":
+        missing_fields.append("intended direction")
+    if intended_paise is None:
+        missing_fields.append("intended amount")
+    if not intended_recipient or not intended_recipient.strip():
+        missing_fields.append("intended recipient")
+
+    if proposed_flow_type == "unknown":
+        missing_fields.append("proposed transaction type")
+
+    if proposed_flow_type in outgoing_flows or proposed_flow_type == "unknown":
         if not proposed_recipient_name or not proposed_recipient_name.strip():
             missing_fields.append("recipient name")
         if not proposed_upi_id or not proposed_upi_id.strip():
@@ -746,6 +757,7 @@ def reconcile_transaction(
 
     has_authority_claim = bool(_AUTHORITY_CLAIM_RE.search(active_with_recipient))
     has_coercive_threat = bool(_COERCIVE_THREAT_RE.search(active_text))
+    has_digital_arrest = bool(_DIGITAL_ARREST_RE.search(active_with_recipient))
     has_verification_transfer = bool(_VERIFICATION_TRANSFER_RE.search(active_text))
     has_investment_promise = bool(_INVESTMENT_PROMISE_RE.search(active_text))
     has_active_payment_demand = bool(_ACTIVE_PAYMENT_DEMAND_RE.search(active_text))
@@ -762,10 +774,17 @@ def reconcile_transaction(
         manipulation_reasons.append("credential/PIN disclosure demand")
     if has_pay_to_receive_pin:
         manipulation_reasons.append("pay-to-receive UPI PIN instruction")
+    if has_digital_arrest:
+        manipulation_reasons.append("digital arrest coercion signal")
     if has_authority_claim and has_verification_transfer:
         manipulation_reasons.append("authority claim combined with verification transfer demand")
-    if has_coercive_threat and (has_active_payment_demand or has_verification_transfer):
-        manipulation_reasons.append("coercive arrest/legal/account-freeze threat with active payment demand")
+    if has_coercive_threat and (
+        has_active_payment_demand
+        or has_verification_transfer
+        or proposed_flow_type in outgoing_flows
+        or has_authority_claim
+    ):
+        manipulation_reasons.append("coercive arrest/legal/account-freeze threat with active payment context")
     if has_investment_promise and (
         has_active_payment_demand
         or has_verification_transfer
@@ -780,7 +799,7 @@ def reconcile_transaction(
     if high_conf_keywords:
         manipulation_reasons.append(f"high-risk keywords ({', '.join(high_conf_keywords[:3])})")
 
-    # Grounded AI signal corroboration (a single ungrounded AI flag cannot force HOLD).
+    # Grounded AI signal corroboration (uncorroborated AI flags or benign quotes cannot force HOLD).
     ai_unverified_signal = False
     if extracted_intent is not None:
         ai_flags: list[str] = []
@@ -792,34 +811,43 @@ def reconcile_transaction(
             ai_flags.append("secrecy or remote screen-sharing request")
 
         if ai_flags:
+            grounded_quotes: list[str] = []
             if context_notes is not None and context_notes.strip():
                 grounded_quotes, _ungrounded = ground_evidence_quotes(
                     extracted_intent.supporting_evidence_quotes, context_notes
                 )
-                det_corroborated = bool(
-                    grounded_quotes
-                    or has_authority_claim
-                    or has_coercive_threat
-                    or has_verification_transfer
-                    or has_investment_promise
-                    or has_secrecy_or_call
-                    or high_conf_keywords
-                )
-                if det_corroborated and len(ai_flags) >= 2:
-                    manipulation_reasons.extend(ai_flags)
-                elif det_corroborated and (
-                    extracted_intent.authority_impersonation_detected
-                    or extracted_intent.secrecy_or_screen_share_detected
-                ):
-                    manipulation_reasons.extend(ai_flags)
-                else:
-                    ai_unverified_signal = True
+            risk_grounded = any(
+                _AUTHORITY_CLAIM_RE.search(q)
+                or _COERCIVE_THREAT_RE.search(q)
+                or _DIGITAL_ARREST_RE.search(q)
+                or _VERIFICATION_TRANSFER_RE.search(q)
+                or _INVESTMENT_PROMISE_RE.search(q)
+                or _SECRECY_OR_CALL_PRESSURE_RE.search(q)
+                or _has_unnegated_regex(q, _CREDENTIAL_DISCLOSURE_RE)
+                or _has_unnegated_regex(q, _PAY_TO_RECEIVE_PIN_RE)
+                or bool(_find_unnegated_keywords(q, _HIGH_CONFIDENCE_MANIPULATION_KEYWORDS))
+                for q in grounded_quotes
+            )
+            det_corroborated = bool(
+                risk_grounded
+                or has_authority_claim
+                or has_coercive_threat
+                or has_digital_arrest
+                or has_verification_transfer
+                or has_investment_promise
+                or has_secrecy_or_call
+                or high_conf_keywords
+                or has_credential_disclosure
+                or has_pay_to_receive_pin
+            )
+            if det_corroborated and (
+                len(ai_flags) >= 2
+                or extracted_intent.authority_impersonation_detected
+                or extracted_intent.secrecy_or_screen_share_detected
+            ):
+                manipulation_reasons.extend(ai_flags)
             else:
-                # Structured-only reconciliation call without source text: require >= 2 distinct flags.
-                if len(ai_flags) >= 2:
-                    manipulation_reasons.extend(ai_flags)
-                else:
-                    ai_unverified_signal = True
+                ai_unverified_signal = True
         elif (
             extracted_intent.risk_level == "high" or extracted_intent.assessment_state == "significant_discrepancy"
         ) and not manipulation_reasons:
@@ -902,7 +930,7 @@ def reconcile_transaction(
     if has_high_or_conflict:
         verdict = "mismatch_detected"
         assessment_state: AssessmentState = "significant_discrepancy"
-    elif has_missing or intended_action == "unknown":
+    elif has_missing or intended_action == "unknown" or proposed_flow_type == "unknown":
         verdict = "caution_incomplete"
         assessment_state = "insufficient_information"
     elif has_any_issue:

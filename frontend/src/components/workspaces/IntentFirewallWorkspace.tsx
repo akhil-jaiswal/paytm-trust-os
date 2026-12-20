@@ -63,8 +63,7 @@ export function IntentFirewallWorkspace({
   const productTour = useOptionalProductTour();
   const linkedIntent = linkedAnalysis?.extracted_intent ?? null;
   const linkedProposedFlow: ProposedFlowType =
-    linkedAnalysis?.reconciliation?.proposed_flow_type ??
-    (linkedIntent?.intended_direction === 'outgoing' ? 'pay_intent' : 'qr_scan');
+    linkedAnalysis?.reconciliation?.proposed_flow_type ?? 'unknown';
   const [intendedAction, setIntendedAction] = useState<IntendedAction>(
     linkedIntent?.intended_action ?? 'unknown',
   );
@@ -84,15 +83,13 @@ export function IntentFirewallWorkspace({
     linkedAnalysis?.reconciliation?.proposed_amount_inr !== null &&
       linkedAnalysis?.reconciliation?.proposed_amount_inr !== undefined
       ? String(linkedAnalysis.reconciliation.proposed_amount_inr)
-      : linkedIntent?.stated_amount_inr !== null && linkedIntent?.stated_amount_inr !== undefined
-        ? String(linkedIntent.stated_amount_inr)
-        : '',
+      : '',
   );
   const [proposedRecipientName, setProposedRecipientName] = useState(
     linkedAnalysis?.reconciliation?.proposed_recipient_name ?? '',
   );
   const [proposedUpiId, setProposedUpiId] = useState(
-    linkedAnalysis?.reconciliation?.proposed_upi_id ?? linkedIntent?.stated_upi_id ?? '',
+    linkedAnalysis?.reconciliation?.proposed_upi_id ?? '',
   );
   const [proposedNote, setProposedNote] = useState(
     linkedAnalysis?.reconciliation?.proposed_note ?? '',
@@ -506,6 +503,7 @@ export function IntentFirewallWorkspace({
                   onChange={(e) => handleProposedFlowChange(e.target.value as ProposedFlowType)}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 >
+                  <option value="unknown">Unknown / Not Selected</option>
                   <option value="qr_scan">QR Payment (Out)</option>
                   <option value="pay_intent">Payment Link (Out)</option>
                   <option value="collect_request">Outgoing Request (Legacy)</option>

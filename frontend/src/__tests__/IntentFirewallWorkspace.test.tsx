@@ -198,7 +198,7 @@ describe('IntentFirewallWorkspace', () => {
               claimed_purpose: 'Laptop sale on OLX',
               stated_amount_inr: 25000,
               stated_counterparty: 'OLX Buyer',
-              stated_upi_id: null,
+              stated_upi_id: 'buyer@okaxis',
               urgency_pressure_detected: false,
               authority_impersonation_detected: false,
               secrecy_or_screen_share_detected: false,
@@ -224,15 +224,20 @@ describe('IntentFirewallWorkspace', () => {
     );
 
     const user = userEvent.setup();
-    // Initial AI-extracted values preserved with zero demo contamination
+    // Initial AI-extracted values preserved with zero copying into proposed fields
     expect((screen.getByLabelText(/Expected Amount \(INR\)/i) as HTMLInputElement).value).toBe('25000');
     expect((screen.getByLabelText(/Who were you expecting\?/i) as HTMLInputElement).value).toBe(
       'OLX Buyer',
     );
+    expect((screen.getByLabelText(/Type of payment request/i) as HTMLSelectElement).value).toBe(
+      'unknown',
+    );
+    expect((screen.getByLabelText(/Amount Shown \(INR\)/i) as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText(/Recipient name/i) as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText(/Recipient UPI ID/i) as HTMLInputElement).value).toBe('');
 
-    // User enters proposed recipient & note
+    // User enters proposed amount, recipient & note
+    await user.type(screen.getByLabelText(/Amount Shown \(INR\)/i), '25000');
     await user.type(screen.getByLabelText(/Recipient name/i), 'Rahul Demo');
     await user.type(screen.getByLabelText(/Recipient UPI ID/i), 'rahul.demo@paytm');
     await user.click(screen.getByRole('button', { name: /Optional notes & call details/i }));

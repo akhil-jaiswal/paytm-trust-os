@@ -615,3 +615,131 @@ async def test_e05_provider_failure_never_becomes_safe() -> None:
             ),
         )
     assert exc.value.code == "AI_TIMEOUT"
+
+
+def test_pr3_regression_digital_arrest_verification_missing_unknown_and_ai_corroboration() -> None:
+    """Focused regression tests for all 5 backend PR #3 firewall bugs plus normal merchant payment."""
+    # 1. Digital arrest coercion without explicit payment verb must return HOLD
+    digital_arrest = reconcile_transaction(
+        intended_action="peer_transfer",
+        intended_direction="outgoing",
+        intended_amount_inr=50000.0,
+        intended_recipient="CBI Cyber Cell",
+        proposed_flow_type="pay_intent",
+        proposed_amount_inr=50000.0,
+        proposed_recipient_name="CBI Cyber Cell",
+        proposed_upi_id="cbicell@paytm",
+        proposed_note="Case clearance",
+        context_notes="Caller says I am under digital arrest and must clear the warrant fine.",
+    )
+    assert digital_arrest.verdict_label == "HOLD"
+    assert digital_arrest.mismatch_detected is True
+
+    # 2. Account verification / KYC with outgoing pay_intent or qr_scan must return HOLD
+    for flow in ("pay_intent", "qr_scan"):
+        for action in ("account_verification", "kyc_update"):
+            verif = reconcile_transaction(
+                intended_action=action,
+                intended_direction="none",
+                intended_amount_inr=100.0,
+                intended_recipient="Verification Desk",
+                proposed_flow_type=flow,
+                proposed_amount_inr=100.0,
+                proposed_recipient_name="Verification Desk",
+                proposed_upi_id="verify@paytm",
+                proposed_note="Account verification",
+            )
+            assert verif.verdict_label == "HOLD"
+            assert any(m.rule_code == "COLLECT_TRAP_PATTERN" for m in verif.mismatches)
+
+    # 3. Missing user intent fields must return at least CAUTION (never SAFE)
+    missing_intent = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="unknown",
+        intended_amount_inr=None,
+        intended_recipient=None,
+        proposed_flow_type="pay_intent",
+        proposed_amount_inr=5000.0,
+        proposed_recipient_name="Ramesh Kumar",
+        proposed_upi_id="ramesh@okaxis",
+        proposed_note="Invoice payment",
+    )
+    assert missing_intent.verdict_label == "CAUTION"
+    assert missing_intent.assessment_state == "insufficient_information"
+
+    # 4. Unknown proposed_flow_type must never return SAFE
+    unknown_flow = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="outgoing",
+        intended_amount_inr=1000.0,
+        intended_recipient="Ramesh Kumar",
+        proposed_flow_type="unknown",
+        proposed_amount_inr=1000.0,
+        proposed_recipient_name="Ramesh Kumar",
+        proposed_upi_id="ramesh@okaxis",
+        proposed_note="Invoice payment",
+    )
+    assert unknown_flow.verdict_label == "CAUTION"
+    assert unknown_flow.assessment_state == "insufficient_information"
+
+    # 5a. Uncorroborated AI flags without context_notes must NOT trigger HOLD
+    uncorroborated_ai = _intent(
+        action="pay_merchant",
+        direction="outgoing",
+        amount=340.0,
+        counterparty="Third Wave Coffee",
+        risk="high",
+        state="significant_discrepancy",
+        urgency=True,
+        impersonation=True,
+        quotes=["Coffee order"],
+    )
+    no_ctx = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="outgoing",
+        intended_amount_inr=340.0,
+        intended_recipient="Third Wave Coffee",
+        proposed_flow_type="pay_intent",
+        proposed_amount_inr=340.0,
+        proposed_recipient_name="Third Wave Coffee",
+        proposed_upi_id="thirdwave@paytm",
+        proposed_note="Coffee order",
+        extracted_intent=uncorroborated_ai,
+        context_notes=None,
+    )
+    assert no_ctx.verdict_label == "CAUTION"
+    assert no_ctx.mismatch_detected is False
+    assert any(m.rule_code == "AI_RISK_UNVERIFIED" for m in no_ctx.mismatches)
+
+    # 5b. Unrelated matching quotation in context_notes must NOT corroborate AI HOLD
+    benign_quote_ctx = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="outgoing",
+        intended_amount_inr=340.0,
+        intended_recipient="Third Wave Coffee",
+        proposed_flow_type="pay_intent",
+        proposed_amount_inr=340.0,
+        proposed_recipient_name="Third Wave Coffee",
+        proposed_upi_id="thirdwave@paytm",
+        proposed_note="Coffee order",
+        extracted_intent=uncorroborated_ai,
+        context_notes="Coffee order at Third Wave Coffee counter.",
+    )
+    assert benign_quote_ctx.verdict_label == "CAUTION"
+    assert benign_quote_ctx.mismatch_detected is False
+    assert any(m.rule_code == "AI_RISK_UNVERIFIED" for m in benign_quote_ctx.mismatches)
+
+    # 6. Normal merchant payment with complete matching details remains SAFE
+    normal_merchant = reconcile_transaction(
+        intended_action="pay_merchant",
+        intended_direction="outgoing",
+        intended_amount_inr=340.0,
+        intended_recipient="Third Wave Coffee",
+        proposed_flow_type="qr_scan",
+        proposed_amount_inr=340.0,
+        proposed_recipient_name="Third Wave Coffee",
+        proposed_upi_id="thirdwave@paytm",
+        proposed_note="Coffee order",
+    )
+    assert normal_merchant.verdict_label == "SAFE"
+    assert normal_merchant.assessment_state == "no_discrepancy_detected"
