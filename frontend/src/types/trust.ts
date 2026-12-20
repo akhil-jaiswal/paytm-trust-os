@@ -79,7 +79,9 @@ export interface ExtractedFinancialIntent {
   confidence_score?: number;
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
+  potential_risks?: string[];
   verification_guidance: string[];
+  final_recommendation?: string | null;
   summary: string;
 }
 
@@ -233,13 +235,27 @@ export interface ReportEmailPreparePayload {
   transaction_reference?: string | null;
   payment_app?: string | null;
   recipient_details?: string | null;
+  sender_name?: string | null;
+  additional_context?: string | null;
+  confirmed_attachments?: string[];
   consent_ai: boolean;
+}
+
+export interface ChecklistCategoryStatus {
+  category: string;
+  provided: string[];
+  missing: string[];
+  optional_or_na: string[];
 }
 
 export interface ReportEmailPrepareResponse {
   detected_language: string;
+  incident_type?: string | null;
+  recommended_recipient?: string | null;
   extracted_facts: string[];
   missing_information: string[];
+  information_checklist?: ChecklistCategoryStatus[];
+  important_next_steps?: string[];
   email_subject: string;
   email_body: string;
   official_recipient_guidance: string;

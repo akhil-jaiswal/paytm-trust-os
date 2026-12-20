@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, field_validator
 
 IntendedAction = Literal[
     "pay_merchant",
@@ -74,7 +74,9 @@ class ExtractedFinancialIntent(BaseModel):
     confidence_score: float = Field(default=0.5, ge=0.0, le=1.0)
     risk_level: RiskLevel
     assessment_state: AssessmentState = "verification_recommended"
+    potential_risks: list[str] = Field(default_factory=list, max_length=6)
     verification_guidance: list[str] = Field(min_length=1, max_length=6)
+    final_recommendation: str | None = Field(default=None, max_length=450)
     summary: str = Field(min_length=8, max_length=600)
 
 
@@ -103,7 +105,7 @@ class UserConfirmedDetails(BaseModel):
 
     confirmed_action: IntendedAction | None = None
     confirmed_direction: IntendedDirection | None = None
-    confirmed_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
+    confirmed_amount_inr: float | None = Field(default=None, gt=0.0, le=100_000_000.0)
     confirmed_recipient: str | None = Field(default=None, max_length=160)
     confirmed_purpose: str | None = Field(default=None, max_length=300)
     user_notes: str | None = Field(default=None, max_length=600)
@@ -116,7 +118,7 @@ class ProposedTransactionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     proposed_flow_type: ProposedFlowType = "unknown"
-    proposed_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
+    proposed_amount_inr: float | None = Field(default=None, gt=0.0, le=100_000_000.0)
     proposed_recipient_name: str | None = Field(default=None, max_length=160)
     proposed_upi_id: str | None = Field(default=None, max_length=160)
     proposed_note: str | None = Field(default=None, max_length=240)
@@ -199,10 +201,10 @@ class ReconcileRequest(BaseModel):
     analysis_id: UUID | None = None
     intended_action: IntendedAction = "unknown"
     intended_direction: IntendedDirection = "unknown"
-    intended_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
+    intended_amount_inr: float | None = Field(default=None, gt=0.0, le=100_000_000.0)
     intended_recipient: str | None = Field(default=None, max_length=160)
     proposed_flow_type: ProposedFlowType = "unknown"
-    proposed_amount_inr: float | None = Field(default=None, ge=0.0, le=100_000_000.0)
+    proposed_amount_inr: float | None = Field(default=None, gt=0.0, le=100_000_000.0)
     proposed_recipient_name: str | None = Field(default=None, max_length=160)
     proposed_upi_id: str | None = Field(default=None, max_length=160)
     proposed_note: str | None = Field(default=None, max_length=240)
@@ -296,7 +298,7 @@ class ResolutionCreateRequest(BaseModel):
     analysis_id: UUID | None = None
     reconciliation_id: UUID | None = None
     incident_description: str = Field(min_length=10, max_length=2000)
-    complaint_draft: str | None = Field(default=None, max_length=4000)
+    complaint_draft: str | None = Field(default=None, max_length=8000)
 
 
 class ResolutionUpdateRequest(BaseModel):
@@ -305,7 +307,7 @@ class ResolutionUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     incident_description: str | None = Field(default=None, min_length=10, max_length=2000)
-    complaint_draft: str | None = Field(default=None, min_length=10, max_length=4000)
+    complaint_draft: str | None = Field(default=None, min_length=10, max_length=8000)
     status: ResolutionStatus | None = None
     workflow_stage: int | None = Field(default=None, ge=1, le=5)
     confirm_review: bool | None = None
@@ -336,15 +338,47 @@ class ReportEmailPrepareRequest(BaseModel):
     transaction_reference: str | None = Field(default=None, max_length=128)
     payment_app: str | None = Field(default=None, max_length=64)
     recipient_details: str | None = Field(default=None, max_length=180)
+    sender_name: str | None = Field(default=None, max_length=120)
+    additional_context: str | None = Field(default=None, max_length=2000)
+    confirmed_attachments: list[str] = Field(default_factory=list, max_length=10)
     consent_ai: bool = False
+
+    @field_validator("amount_inr")
+    @classmethod
+    def validate_positive_amount_inr(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip().replace(",", "").lstrip("₹")
+        if not cleaned:
+            return None
+        try:
+            numeric = float(cleaned)
+        except ValueError as exc:
+            raise ValueError("Amount (INR) must be a valid positive number.") from exc
+        if numeric <= 0 or numeric > 100_000_000:
+            raise ValueError("Amount (INR) must be greater than zero.")
+        return cleaned
+
+
+class ChecklistCategoryStatus(BaseModel):
+    """Category-grouped information checklist separating provided, missing, and optional items."""
+
+    category: str = Field(min_length=2, max_length=80)
+    provided: list[str] = Field(default_factory=list, max_length=12)
+    missing: list[str] = Field(default_factory=list, max_length=12)
+    optional_or_na: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ReportEmailPrepareResponse(BaseModel):
     """Structured Gemini fact extraction and editable complaint email preview."""
 
     detected_language: str
+    incident_type: str | None = None
+    recommended_recipient: str | None = None
     extracted_facts: list[str]
     missing_information: list[str]
+    information_checklist: list[ChecklistCategoryStatus] = Field(default_factory=list)
+    important_next_steps: list[str] = Field(default_factory=list)
     email_subject: str
     email_body: str
     official_recipient_guidance: str

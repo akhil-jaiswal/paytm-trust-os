@@ -154,10 +154,26 @@ class _GeminiIntentWireSchema(BaseModel):
             "or 'no_discrepancy_detected'."
         )
     )
+    potential_risks: list[str] = Field(
+        default_factory=list,
+        max_length=6,
+        description=(
+            "Specific financial or account-related risks if the user proceeds without independent "
+            "verification, grounded in the input without exaggerating or inventing facts."
+        ),
+    )
     verification_guidance: list[str] = Field(
         min_length=1,
         max_length=6,
-        description="Practical, safe verification steps (never request secrets or guarantee safety).",
+        description="4-6 practical, actionable verification steps (never request secrets or guarantee safety).",
+    )
+    final_recommendation: str | None = Field(
+        default=None,
+        max_length=450,
+        description=(
+            "Clear conclusion stating whether the user should proceed with normal caution, verify first, "
+            "or avoid the suspicious action until independently verified, with the main reason in simple language."
+        ),
     )
     summary: str = Field(
         min_length=8,
@@ -398,6 +414,25 @@ SECURITY & HONESTY RULES:
      explanatory fields consistently in plain, everyday wording in the user's supported input language
      (natural Devanagari Hindi, Kannada, Hinglish, or English) when clearly identified; else fall back
      to English.
+7. Structured, user-friendly depth & clarity:
+   - Write in simple, professional language across `observed_facts`, `ai_interpretations`,
+     `manipulation_tactics`, `potential_risks`, `verification_guidance`, and `final_recommendation`.
+     Avoid complicated technical jargon; explain any necessary payment terms briefly in plain words.
+   - Adapt detail level to case complexity without filler:
+     * Simple / low-risk cases: 5-8 meaningful bullet points total across sections.
+     * Moderate-risk / unclear cases: 8-12 meaningful bullet points total.
+     * High-risk / complex cases: 12-16 meaningful bullet points total.
+   - Avoid repeating the exact same point across multiple fields.
+   - In `observed_facts`, explain what the text or screenshot shows (payment type, context,
+     recipient/amount/direction when available, and any unusual wording or inconsistencies).
+   - In `ai_interpretations`, explain why the risk classification applies, each concerning indicator
+     separately, and clearly distinguish confirmed observations from potential risks.
+   - In `potential_risks`, state what could happen to the user's money or account if they proceed
+     without independent verification (never exaggerate or claim fraud is confirmed without proof).
+   - In `verification_guidance`, provide 4-6 practical, actionable steps (what to verify officially,
+     and what secrets/actions such as UPI PIN, OTP, or screen-sharing to avoid).
+   - In `final_recommendation`, give a clear conclusion (proceed with normal caution, verify first,
+     or avoid the suspicious action until independently verified) and explain the main reason simply.
    - Output strictly valid JSON matching the provided schema."""
 
 
@@ -512,7 +547,7 @@ class GeminiProvider:
             response_mime_type="application/json",
             response_schema=_GeminiIntentWireSchema,
             temperature=0.1,
-            max_output_tokens=2048,
+            max_output_tokens=3072,
         )
 
         started = time.perf_counter()

@@ -105,7 +105,7 @@ def create_resolution_case(
             "or helpline 1930, plus your bank / Paytm app support channel."
         )
     )
-    min_draft = minimize_input_text(default_draft, max_excerpt_chars=4000)
+    min_draft = minimize_input_text(default_draft, max_excerpt_chars=8000)
 
     case = ResolutionCase(
         session_id=session.id,
@@ -150,7 +150,7 @@ def update_resolution_case(
             case.incident_description = minimized_desc
             content_changed = True
     if payload.complaint_draft is not None:
-        minimized_draft = minimize_input_text(payload.complaint_draft, max_excerpt_chars=4000).cleaned_text
+        minimized_draft = minimize_input_text(payload.complaint_draft, max_excerpt_chars=8000).cleaned_text
         if minimized_draft != case.complaint_draft:
             case.complaint_draft = minimized_draft
             content_changed = True
@@ -335,6 +335,9 @@ async def prepare_report_email(
             recipient_details=payload.recipient_details,
             linked_analysis_summary=linked_summary,
             firewall_verdict=firewall_verdict,
+            sender_name=payload.sender_name,
+            additional_context=payload.additional_context,
+            confirmed_attachments=payload.confirmed_attachments,
         )
     except AIProviderError as exc:
         raise HTTPException(

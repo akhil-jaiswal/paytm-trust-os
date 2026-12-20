@@ -282,10 +282,9 @@ def to_paise(amount: float | Decimal | None) -> int | None:
 
 
 def format_paise_inr(paise: int) -> str:
-    """Format integer paise cleanly as INR string without float artifacts."""
+    """Format integer paise cleanly as INR string without float artifacts or negative sign."""
     whole, frac = divmod(abs(paise), 100)
-    sign = "-" if paise < 0 else ""
-    return f"{sign}INR {whole:,}.{frac:02d}"
+    return f"INR {whole:,}.{frac:02d}"
 
 
 _HONORIFIC_TOKENS = frozenset({"mr", "mrs", "ms", "miss", "dr", "shri", "smt", "prof"})
