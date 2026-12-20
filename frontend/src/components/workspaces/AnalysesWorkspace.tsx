@@ -31,8 +31,9 @@ import { useOptionalProductTour } from '../tour/tourState';
 import { ANALYSIS_SAMPLE_SCENARIOS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import { useSpeechCapture } from '../../lib/useSpeechCapture';
-import type {
-  AnalysisRecord,
+import {
+  formatProposedFlowLabel,
+  type AnalysisRecord,
   AssessmentState,
   ChannelType,
   InputMode,
@@ -925,8 +926,8 @@ export function AnalysesWorkspace({
                   </p>
                   {activeResult.reconciliation ? (
                     <div className="mt-1.5 space-y-1 text-[#CBD5E1]">
-                      <p className="font-semibold uppercase text-[#F7FAFC]">
-                        {activeResult.reconciliation.proposed_flow_type.replace(/_/g, ' ')}
+                      <p className="font-semibold text-[#F7FAFC]">
+                        {formatProposedFlowLabel(activeResult.reconciliation.proposed_flow_type)}
                       </p>
                       <p>
                         Amount:{' '}
@@ -1007,7 +1008,7 @@ export function AnalysesWorkspace({
                     {activeResult.reconciliation && (
                       <li>
                         • <strong>Requested money direction:</strong>{' '}
-                        {activeResult.reconciliation.proposed_flow_type.replace(/_/g, ' ')} (
+                        {formatProposedFlowLabel(activeResult.reconciliation.proposed_flow_type)} (
                         {activeResult.reconciliation.mismatch_detected ? 'Conflict found' : 'Aligned'})
                       </li>
                     )}

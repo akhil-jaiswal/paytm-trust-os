@@ -157,3 +157,133 @@ def test_prepare_report_email_consent_and_mocked_gemini(
     data = ok_resp.json()
     assert data["email_subject"].startswith("Suspected Pay-to-Receive")
     assert "[INSERT UTR" in data["email_body"]
+
+
+def test_prepare_report_email_validates_linked_analysis_and_reconciliation(
+    client_factory: Callable[[], TestClient],
+    monkeypatch,
+) -> None:
+    from app.db.session import get_db
+    from app.main import app
+    from app.models.trust import AnalysisRecord, ReconciliationRecord, WorkspaceSession
+    from app.schemas.trust import ReportEmailPrepareResponse
+
+    client = client_factory()
+    # Trigger session cookie creation
+    assert client.get("/api/v1/dashboard/stats").status_code == 200
+
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        sess = db.query(WorkspaceSession).first()
+        assert sess is not None
+        a1 = AnalysisRecord(
+            session_id=sess.id,
+            input_mode="text",
+            channel="conversation",
+            language="en",
+            detected_language="en",
+            response_language="auto",
+            consent_ai=True,
+            consent_persist=True,
+            redaction_applied=False,
+            redacted_fields=[],
+            input_excerpt="Fake refund link for INR 2500",
+            ai_provider="gemini",
+            ai_model="gemini-3.5-flash-lite",
+            ai_latency_ms=100,
+            extracted_intent={"summary": "Customer expected INR 2500 refund."},
+            risk_level="high",
+            assessment_state="significant_discrepancy",
+            flagged=True,
+        )
+        a2 = AnalysisRecord(
+            session_id=sess.id,
+            input_mode="text",
+            channel="text",
+            language="en",
+            detected_language="en",
+            response_language="auto",
+            consent_ai=True,
+            consent_persist=True,
+            redaction_applied=False,
+            redacted_fields=[],
+            input_excerpt="Grocery payment INR 250",
+            ai_provider="gemini",
+            ai_model="gemini-3.5-flash-lite",
+            ai_latency_ms=90,
+            extracted_intent={"summary": "Routine grocery purchase."},
+            risk_level="low",
+            assessment_state="no_discrepancy_detected",
+            flagged=False,
+        )
+        db.add_all([a1, a2])
+        db.flush()
+        r1 = ReconciliationRecord(
+            session_id=sess.id,
+            analysis_id=a1.id,
+            intended_action="receive_refund",
+            intended_direction="incoming",
+            intended_amount_inr=2500.0,
+            proposed_flow_type="qr_scan",
+            proposed_amount_inr=2500.0,
+            mismatch_detected=True,
+            mismatches=[],
+            overall_verdict="mismatch_detected",
+        )
+        db.add(r1)
+        db.commit()
+        a1_id, a2_id, r1_id = str(a1.id), str(a2.id), str(r1.id)
+    finally:
+        db_gen.close()
+
+    # Unrelated same-session pair (a2 + r1) MUST be rejected with 400 INCIDENT_LINK_MISMATCH
+    mismatch_resp = client.post(
+        "/api/v1/resolutions/prepare-email",
+        json={
+            "source_type": "session_analysis",
+            "analysis_id": a2_id,
+            "reconciliation_id": r1_id,
+            "scam_category": "pay_to_receive",
+            "story": "Testing mismatched analysis and reconciliation records.",
+            "money_lost": False,
+            "consent_ai": True,
+        },
+    )
+    assert mismatch_resp.status_code == 400
+    assert mismatch_resp.json()["error"]["code"] == "INCIDENT_LINK_MISMATCH"
+
+    # Properly linked pair (a1 + r1) succeeds and preserves canonical HOLD verdict (no AttributeError!)
+    captured: dict[str, object] = {}
+
+    async def fake_prepare(**kwargs):
+        captured.update(kwargs)
+        return ReportEmailPrepareResponse(
+            detected_language="English",
+            extracted_facts=["Customer expected INR 2500 refund."],
+            missing_information=["UTR"],
+            email_subject="Suspected Pay-to-Receive Report",
+            email_body="Dear Sir/Madam,\n\nReporting INR 2500 pay-to-receive issue [INSERT UTR].\nRegards,",
+            official_recipient_guidance="Use official bank or Paytm help section.",
+            firewall_verdict_preserved=kwargs.get("firewall_verdict"),
+            ai_provider="gemini",
+            ai_model="gemini-3.5-flash-lite",
+            ai_latency_ms=50,
+        )
+
+    monkeypatch.setattr("app.api.routes_resolutions.prepare_fraud_complaint_email", fake_prepare)
+    ok_resp = client.post(
+        "/api/v1/resolutions/prepare-email",
+        json={
+            "source_type": "session_analysis",
+            "analysis_id": a1_id,
+            "reconciliation_id": r1_id,
+            "scam_category": "pay_to_receive",
+            "story": "Caller sent QR claiming INR 2500 refund.",
+            "money_lost": False,
+            "consent_ai": True,
+        },
+    )
+    assert ok_resp.status_code == 200
+    assert "Customer expected INR 2500 refund." in str(captured.get("linked_analysis_summary"))
+    assert "HOLD" in str(ok_resp.json()["firewall_verdict_preserved"])

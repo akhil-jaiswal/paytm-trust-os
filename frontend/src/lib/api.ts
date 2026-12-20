@@ -193,6 +193,8 @@ export const trustApi = {
     include_session_context: boolean;
     history: { role: 'user' | 'assistant'; content: string }[];
     latest_url_summary?: string | null;
+    analysis_id?: string | null;
+    reconciliation_id?: string | null;
   }) =>
     request<TrustBotChatResponse>('/api/v1/trustbot/chat', {
       method: 'POST',

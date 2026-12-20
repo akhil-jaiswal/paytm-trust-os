@@ -45,6 +45,7 @@ import type {
   AnalysisRecord,
   DashboardStats,
   NavTab,
+  PendingComplaintHandoff,
   ReconciliationRecord,
   ResolutionCase,
   RiskAlert,
@@ -85,7 +86,10 @@ function TrustOSInner({
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [firewallAnalysis, setFirewallAnalysis] = useState<AnalysisRecord | null>(null);
+  const [activeFirewallRec, setActiveFirewallRec] = useState<ReconciliationRecord | null>(null);
   const [evidenceAnalysis, setEvidenceAnalysis] = useState<AnalysisRecord | null>(null);
+  const [pendingComplaintHandoff, setPendingComplaintHandoff] =
+    useState<PendingComplaintHandoff | null>(null);
   const [prefillAnalysisText, setPrefillAnalysisText] = useState<string | null>(null);
   const [preferredAlertFilter, setPreferredAlertFilter] = useState<'all' | AlertSeverity>('all');
   const { effectivelyPaused } = useMotionSettings();
@@ -173,7 +177,9 @@ function TrustOSInner({
     const newSession = await trustApi.resetSession();
     setSession(newSession);
     setFirewallAnalysis(null);
+    setActiveFirewallRec(null);
     setEvidenceAnalysis(null);
+    setPendingComplaintHandoff(null);
     await refreshWorkspace();
     showToast('info', `Started fresh isolated session ${newSession.workspace_code}.`);
   };
@@ -181,7 +187,9 @@ function TrustOSInner({
   const handleClearSessionData = async () => {
     await trustApi.clearSessionData();
     setFirewallAnalysis(null);
+    setActiveFirewallRec(null);
     setEvidenceAnalysis(null);
+    setPendingComplaintHandoff(null);
     await refreshWorkspace();
     showToast('success', 'All persisted records cleared from this session.');
   };
@@ -199,6 +207,15 @@ function TrustOSInner({
     }
     handleDashboardCardNavigation(tab);
   };
+
+  const trustBotSelectedAnalysisId =
+    activeTab === 'intent-firewall'
+      ? (activeFirewallRec?.analysis_id ?? firewallAnalysis?.id ?? null)
+      : activeTab === 'evidence'
+        ? (evidenceAnalysis?.id ?? null)
+        : null;
+  const trustBotSelectedReconciliationId =
+    activeTab === 'intent-firewall' ? (activeFirewallRec?.id ?? null) : null;
 
   return (
     <div className="relative isolate min-h-screen w-full text-[#F7FAFC]">
@@ -240,7 +257,7 @@ function TrustOSInner({
         </div>
       )}
 
-      <main className={activeTab === 'dashboard' ? 'relative z-10' : 'relative z-10 pb-20'}>
+      <main className={activeTab === 'dashboard' ? 'relative z-10' : 'relative z-10 pb-36 sm:pb-40'}>
         <AnimatePresence mode="wait">
           {activeTab === 'dashboard' && (
             <motion.div
@@ -278,6 +295,7 @@ function TrustOSInner({
                 }}
                 onSendToFirewall={(record) => {
                   setFirewallAnalysis(record);
+                  setActiveFirewallRec(record.reconciliation ?? null);
                   onSelectTab('intent-firewall');
                 }}
                 onInspectEvidence={(record) => {
@@ -294,6 +312,7 @@ function TrustOSInner({
                 linkedAnalysis={firewallAnalysis}
                 reconciliations={reconciliations}
                 onReconciliationChanged={refreshWorkspace}
+                onActiveReconciliationChange={setActiveFirewallRec}
               />
             </Suspense>
           )}
@@ -331,6 +350,8 @@ function TrustOSInner({
                 resolutions={resolutions}
                 analyses={analyses}
                 onResolutionsChanged={refreshWorkspace}
+                pendingComplaintHandoff={pendingComplaintHandoff}
+                onConsumeComplaintHandoff={() => setPendingComplaintHandoff(null)}
               />
             </Suspense>
           )}
@@ -343,6 +364,11 @@ function TrustOSInner({
       <TrustBotWidget
         activeTab={activeTab}
         onNavigate={onSelectTab}
+        selectedAnalysisId={trustBotSelectedAnalysisId}
+        selectedReconciliationId={trustBotSelectedReconciliationId}
+        onOpenComplaintInResolution={(handoff) => {
+          setPendingComplaintHandoff(handoff);
+        }}
         onStartDetailedAnalysis={(text) => {
           setPrefillAnalysisText(text);
           onSelectTab('analyses');

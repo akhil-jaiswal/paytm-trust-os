@@ -38,7 +38,7 @@ from app.schemas.trust import (
 from app.services.ai_provider import AIProvider, AIProviderError
 from app.services.data_minimizer import ImageValidationError, minimize_input_text
 from app.services.pipeline_orchestrator import PipelineExecutionOutput, execute_trust_pipeline
-from app.services.reconciliation_engine import SAFETY_DISCLAIMER
+from app.services.reconciliation_engine import SAFETY_DISCLAIMER, to_verdict_label
 from app.services.url_inspector import extract_urls_from_text
 
 router = APIRouter(prefix="/api/v1/analyses", tags=["analyses"])
@@ -77,6 +77,7 @@ def _to_analysis_response(
         ),
         risk_level=record.risk_level,  # type: ignore[arg-type]
         assessment_state=record.assessment_state,  # type: ignore[arg-type]
+        verdict_label=reconciliation.verdict_label if reconciliation is not None else None,
         flagged=record.flagged,
         detected_urls=extract_urls_from_text(record.input_excerpt),
         reconciliation=reconciliation,
@@ -97,7 +98,8 @@ def _build_default_complaint_draft(intent: ExtractedFinancialIntent, excerpt: st
         f"- AI-Identified Risk Signals: {tactics}\n"
         f"- Redacted Context Excerpt: {excerpt}\n\n"
         "NEXT VERIFICATION & REPORTING STEPS:\n"
-        "1. Do NOT approve outgoing QR codes/payment links or share OTP/UPI PIN/screen access.\n"
+        "1. Do NOT approve misleading payment QR codes, payment links, or merchant payment requests, "
+        "and never share OTP/UPI PIN/screen access.\n"
         "2. Verify through the official app or bank/Paytm helpline directly.\n"
         "3. If financial loss or fraud attempt occurred, report at cybercrime.gov.in or dial 1930."
     )
@@ -139,6 +141,7 @@ def _persist_or_return_analysis(
                 mismatches=recon_outcome.mismatches,
                 overall_verdict=recon_outcome.overall_verdict,  # type: ignore[arg-type]
                 assessment_state=recon_outcome.assessment_state,
+                verdict_label=to_verdict_label(recon_outcome.assessment_state),
                 safety_disclaimer=recon_outcome.safety_disclaimer,
             )
         return AnalysisResponse(
@@ -163,6 +166,7 @@ def _persist_or_return_analysis(
             extracted_intent=intent,
             risk_level=intent.risk_level,
             assessment_state=output.assessment_state,
+            verdict_label=reconciliation_resp.verdict_label if reconciliation_resp is not None else None,
             flagged=output.is_flagged,
             detected_urls=extract_urls_from_text(minimized.cleaned_text),
             reconciliation=reconciliation_resp,
@@ -234,6 +238,7 @@ def _persist_or_return_analysis(
             mismatches=recon_outcome.mismatches,
             overall_verdict=recon_record.overall_verdict,  # type: ignore[arg-type]
             assessment_state=recon_outcome.assessment_state,
+            verdict_label=to_verdict_label(recon_outcome.assessment_state),
             safety_disclaimer=SAFETY_DISCLAIMER,
             sandbox_user_decision="pending",
             created_at=recon_record.created_at,
@@ -247,11 +252,26 @@ def _persist_or_return_analysis(
             or (recon_record and recon_record.mismatch_detected)
             else "medium"
         )
-        discrepancy_cat = (
-            recon_outcome.mismatches[0].category
-            if recon_outcome and recon_outcome.mismatches
-            else ("manipulation_signal" if intent.risk_level == "high" else "missing_verification")
-        )
+        if recon_outcome and recon_outcome.mismatches:
+            primary_mismatch = next(
+                (m for m in recon_outcome.mismatches if m.severity == "high"),
+                None,
+            )
+            discrepancy_cat = (
+                primary_mismatch.category
+                if primary_mismatch is not None
+                else (
+                    "manipulation_signal"
+                    if intent.risk_level == "high" or output.assessment_state == "significant_discrepancy"
+                    else recon_outcome.mismatches[0].category
+                )
+            )
+        else:
+            discrepancy_cat = (
+                "manipulation_signal"
+                if intent.risk_level == "high" or output.assessment_state == "significant_discrepancy"
+                else "missing_verification"
+            )
         evidence_ref = (
             intent.supporting_evidence_quotes[0] if intent.supporting_evidence_quotes else minimized.excerpt[:180]
         )

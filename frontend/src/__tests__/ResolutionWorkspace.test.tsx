@@ -67,6 +67,11 @@ describe('ResolutionWorkspace 3-Step Report Fraud Flow', () => {
     await user.click(screen.getByLabelText(/Money has already left my account/i));
     expect(screen.getByRole('alert')).toHaveTextContent(/1930/);
 
+    // AI consent is strictly opt-in by default
+    const consentCheckbox = screen.getByLabelText(/Allow AI to prepare a complaint email/i);
+    expect(consentCheckbox).not.toBeChecked();
+    await user.click(consentCheckbox);
+
     // Generate complaint email via AI
     await user.click(screen.getByRole('button', { name: /Generate Complaint Email/i }));
     expect(prepareSpy).toHaveBeenCalledTimes(1);
@@ -94,5 +99,51 @@ describe('ResolutionWorkspace 3-Step Report Fraud Flow', () => {
 
     prepareSpy.mockRestore();
     updateSpy.mockRestore();
+  });
+
+  it('saves a TrustBot complaint handoff as a new draft without overwriting existing cases or calling AI', async () => {
+    const user = userEvent.setup();
+    const prepareSpy = vi.spyOn(trustApi, 'prepareReportEmail');
+    const createSpy = vi.spyOn(trustApi, 'createResolution').mockResolvedValue(
+      makeCase({
+        id: 'case-handoff',
+        analysis_id: 'an-99',
+        reconciliation_id: 'rc-99',
+        complaint_draft: 'EDITABLE COMPLAINT DRAFT\n- Reported Circumstances: Account freeze call',
+      }),
+    );
+    const onConsume = vi.fn();
+
+    render(
+      <MotionSettingsProvider>
+        <ResolutionWorkspace
+          resolutions={[makeCase({ id: 'existing-case' })]}
+          onResolutionsChanged={vi.fn().mockResolvedValue(undefined)}
+          pendingComplaintHandoff={{
+            id: 'handoff-1',
+            draft: 'EDITABLE COMPLAINT DRAFT\n- Reported Circumstances: Account freeze call',
+            analysis_id: 'an-99',
+            reconciliation_id: 'rc-99',
+            created_at: new Date().toISOString(),
+          }}
+          onConsumeComplaintHandoff={onConsume}
+        />
+      </MotionSettingsProvider>,
+    );
+
+    expect(screen.getByRole('region', { name: /TrustBot Complaint Draft Handoff/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Save as New Editable Draft/i }));
+
+    expect(prepareSpy).not.toHaveBeenCalled();
+    expect(createSpy).toHaveBeenCalledWith({
+      analysis_id: 'an-99',
+      reconciliation_id: 'rc-99',
+      incident_description: 'Account freeze call',
+      complaint_draft: 'EDITABLE COMPLAINT DRAFT\n- Reported Circumstances: Account freeze call',
+    });
+    expect(onConsume).toHaveBeenCalledTimes(1);
+
+    prepareSpy.mockRestore();
+    createSpy.mockRestore();
   });
 });

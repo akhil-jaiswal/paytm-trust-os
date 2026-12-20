@@ -8,12 +8,15 @@ export type NavTab =
 
 export type IntendedAction =
   | 'pay_merchant'
+  | 'receive_payment'
   | 'receive_refund'
   | 'receive_prize'
   | 'kyc_update'
   | 'peer_transfer'
   | 'account_verification'
   | 'unknown';
+
+export type VerdictLabel = 'SAFE' | 'CAUTION' | 'HOLD';
 
 export type IntendedDirection = 'outgoing' | 'incoming' | 'none' | 'unknown';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'uncertain';
@@ -24,6 +27,18 @@ export type AssessmentState =
   | 'no_discrepancy_detected';
 export type UncertaintyStatus = 'clear' | 'partial' | 'insufficient';
 export type ProposedFlowType = 'pay_intent' | 'collect_request' | 'qr_scan' | 'mandate' | 'unknown';
+
+export const PROPOSED_FLOW_LABELS: Record<ProposedFlowType, string> = {
+  qr_scan: 'QR Payment',
+  pay_intent: 'Payment Link',
+  collect_request: 'Outgoing Payment Request',
+  mandate: 'AutoPay Mandate',
+  unknown: 'Payment Request',
+};
+
+export function formatProposedFlowLabel(flow: ProposedFlowType): string {
+  return PROPOSED_FLOW_LABELS[flow] ?? 'Payment Request';
+}
 export type InputMode = 'text' | 'screenshot' | 'voice_transcript' | 'manual';
 export type LanguageCode = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
 export type ResponseLanguage = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
@@ -134,6 +149,7 @@ export interface ReconciliationRecord {
     | 'caution_incomplete'
     | 'no_rule_conflict_detected';
   assessment_state?: AssessmentState;
+  verdict_label?: VerdictLabel | null;
   safety_disclaimer: string;
   sandbox_user_decision: SandboxDecision | null;
   created_at: string | null;
@@ -162,6 +178,7 @@ export interface AnalysisRecord {
   user_confirmed_details?: UserConfirmedDetails | null;
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
+  verdict_label?: VerdictLabel | null;
   flagged: boolean;
   detected_urls?: string[];
   reconciliation: ReconciliationRecord | null;
@@ -293,6 +310,14 @@ export interface ReconcilePayload {
 export type TrustBotSafetyState = 'cyan' | 'blue' | 'green' | 'amber' | 'red' | 'grey';
 export type TrustBotActivity = 'idle' | 'listening' | 'processing' | 'speaking';
 
+export interface PendingComplaintHandoff {
+  id: string;
+  draft: string;
+  analysis_id: string | null;
+  reconciliation_id: string | null;
+  created_at: string;
+}
+
 export interface TrustBotChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -301,6 +326,8 @@ export interface TrustBotChatMessage {
   suggested_workspace?: NavTab | null;
   verification_steps?: string[];
   uncertainty_note?: string | null;
+  analysis_id?: string | null;
+  reconciliation_id?: string | null;
   ai_latency_ms?: number;
   created_at: string;
 }

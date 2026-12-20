@@ -155,11 +155,19 @@ async def prepare_fraud_complaint_email(
             latency_ms = int((time.perf_counter() - started) * 1000)
             return ReportEmailPrepareResponse(
                 detected_language=parsed.detected_language,
-                extracted_facts=parsed.extracted_facts,
-                missing_information=parsed.missing_information,
-                email_subject=parsed.email_subject,
-                email_body=parsed.email_body,
-                official_recipient_guidance=parsed.official_recipient_guidance,
+                extracted_facts=[
+                    minimize_input_text(item, max_excerpt_chars=300).cleaned_text
+                    for item in parsed.extracted_facts
+                ],
+                missing_information=[
+                    minimize_input_text(item, max_excerpt_chars=240).cleaned_text
+                    for item in parsed.missing_information
+                ],
+                email_subject=minimize_input_text(parsed.email_subject, max_excerpt_chars=160).cleaned_text,
+                email_body=minimize_input_text(parsed.email_body, max_excerpt_chars=3200).cleaned_text,
+                official_recipient_guidance=minimize_input_text(
+                    parsed.official_recipient_guidance, max_excerpt_chars=400
+                ).cleaned_text,
                 firewall_verdict_preserved=firewall_verdict,
                 ai_provider="gemini",
                 ai_model=settings.gemini_model,

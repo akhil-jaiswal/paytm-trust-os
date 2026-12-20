@@ -18,6 +18,7 @@ from app.schemas.trust import (
     UrlCheckResponse,
 )
 from app.services.ai_provider import AIProviderError
+from app.services.incident_context import IncidentContextError
 from app.services.trustbot_service import TrustBotBackend
 
 router = APIRouter(prefix="/api/v1/trustbot", tags=["trustbot"])
@@ -66,6 +67,11 @@ async def trustbot_chat(
 
     try:
         return await trustbot.chat(payload=payload, session=session, db=db)
+    except IncidentContextError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message, "retryable": False},
+        ) from exc
     except AIProviderError as exc:
         raise HTTPException(
             status_code=exc.status_code,
