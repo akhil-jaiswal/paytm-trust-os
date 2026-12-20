@@ -99,6 +99,11 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
   const notifyAnalysisCompleted = useCallback(
     (record: AnalysisRecord) => {
       setActivity('idle');
+      const hasFirewallVerdict = Boolean(
+        record.reconciliation ||
+          record.verdict_label ||
+          record.assessment_authority === 'deterministic_firewall',
+      );
       const state: TrustBotSafetyState =
         record.assessment_state === 'significant_discrepancy' || record.risk_level === 'high'
           ? 'red'
@@ -111,26 +116,32 @@ export function TrustBotProvider({ children }: { children: ReactNode }) {
       if (state === 'red') {
         emitBubble(`analysis-red-${record.id ?? record.created_at}`, {
           state: 'red',
-          title: 'Hold — risk detected',
-          message: 'Pay-to-receive or pressure warning found in your latest check.',
+          title: hasFirewallVerdict ? 'Hold — risk detected' : 'AI risk signal: high',
+          message: hasFirewallVerdict
+            ? 'Deterministic conflict or manipulation risk found in your latest check.'
+            : 'AI spotted risk cues — compare actual payment details in Intent Firewall.',
           actionLabel: 'Compare in Firewall',
           targetTab: 'intent-firewall',
         });
       } else if (state === 'amber') {
         emitBubble(`analysis-amber-${record.id ?? record.created_at}`, {
           state: 'amber',
-          title: 'Caution',
-          message: 'Uncertain or incomplete payment details detected. Review guidance.',
+          title: hasFirewallVerdict ? 'Caution' : 'AI check: review recommended',
+          message: hasFirewallVerdict
+            ? 'Uncertain or incomplete payment details detected. Review guidance.'
+            : 'AI flagged uncertain details — verify recipient and run Intent Firewall.',
           actionLabel: 'View Warning',
           targetTab: 'evidence',
         });
       } else {
         emitBubble(`analysis-green-${record.id ?? record.created_at}`, {
           state: 'green',
-          title: 'Safe (limited check)',
-          message: 'No mismatch found — always confirm the recipient directly before paying.',
-          actionLabel: 'View Summary',
-          targetTab: 'evidence',
+          title: hasFirewallVerdict ? 'Safe (limited check)' : 'AI screen: no red flags noted',
+          message: hasFirewallVerdict
+            ? 'No rule conflict found — always confirm the recipient directly before paying.'
+            : 'AI spotted no text red flags; compare proposed payment in Intent Firewall before paying.',
+          actionLabel: 'Compare in Firewall',
+          targetTab: 'intent-firewall',
         });
       }
     },

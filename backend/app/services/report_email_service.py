@@ -30,12 +30,14 @@ Given user-submitted payment details, produce a structured JSON response contain
 1. detected_language (e.g. "English", "Hindi", "Hinglish", "Kannada")
 2. extracted_facts (concise bullet facts grounded ONLY in supplied inputs)
 3. missing_information (essential details not yet provided, e.g. UTR/reference, date/time, payment app)
-4. email_subject (accurate subject line matching whether this is a mistaken transfer or fraud)
-5. email_body (formal email containing: formal greeting, brief incident description,
-   transaction details where provided with explicit placeholders like [INSERT UTR / REFERENCE]
-   for any missing item, clear explanation of what happened — describing an accidental or
-   wrong-recipient transfer neutrally as an inadvertent/erroneous transfer WITHOUT falsely
-   alleging fraud — request for investigation and assistance, and appropriate closing)
+4. email_subject (clear, formal subject line matching whether this is an accidental transfer or suspected fraud)
+5. email_body (a genuine, professionally written email with:
+   - A formal greeting (e.g., "Dear Fraud & Dispute Resolution Team,")
+   - Clear, grammatically correct opening paragraph explaining the purpose of the report
+   - A cleanly organized Transaction & Incident Details section listing ONLY the details actually provided (never include unnecessary placeholders for unavailable fields, and never invent details; always format INR amounts as positive values like ₹2,500 and state direction separately as "Money sent" or "Money received")
+   - A clear narrative paragraph describing the suspicious activity or incident
+   - A clear Action Requested paragraph (e.g., investigation, transaction review, hold/reversal assistance if applicable, and written confirmation)
+   - A professional closing ("Sincerely," followed by sender details))
 6. official_recipient_guidance (tell the user to send this only to an email address verified
    in their bank's or payment app's official help section, or cybercrime.gov.in if fraud occurred)
 
@@ -43,7 +45,8 @@ Strict rules:
 - NEVER falsely classify an accidental or wrong-recipient transfer as fraud or accuse a
   recipient of a crime when no scam or manipulation occurred.
 - NEVER invent transaction IDs, UTRs, dates, amounts, evidence, or support email addresses.
-- Keep unknown details as square-bracket placeholders (e.g. [INSERT DATE], [INSERT AMOUNT], [INSERT UTR]).
+- NEVER display a negative sign on an amount (e.g., never write -₹2,500; always write ₹2,500 and indicate direction separately as Money sent / Money received).
+- Do NOT insert awkward bracketed placeholders when optional information is unavailable; simply omit unavailable optional lines.
 - If a deterministic Payment Intent Firewall verdict is supplied, preserve its conclusion verbatim
   and NEVER override or soften it.
 - Never request or include UPI PINs, OTPs, CVVs, or banking passwords.
@@ -152,7 +155,7 @@ async def prepare_fraud_complaint_email(
                     retryable=True,
                 )
             parsed = _GeminiReportEmailWire.model_validate(json.loads(raw_text))
-            latency_ms = int((time.perf_counter() - started) * 1000)
+            latency_ms = max(1, int((time.perf_counter() - started) * 1000))
             return ReportEmailPrepareResponse(
                 detected_language=parsed.detected_language,
                 extracted_facts=[
@@ -173,6 +176,8 @@ async def prepare_fraud_complaint_email(
                 ai_model=settings.gemini_model,
                 ai_latency_ms=latency_ms,
             )
+        except AIProviderError:
+            raise
         except TimeoutError as exc:
             last_err = AIProviderError(
                 code="AI_PROVIDER_TIMEOUT",
@@ -196,6 +201,16 @@ async def prepare_fraud_complaint_email(
                 await asyncio.sleep(wait_seconds)
                 continue
             raise err from exc
+        except Exception as exc:
+            raise AIProviderError(
+                code="AI_UPSTREAM_ERROR",
+                message=(
+                    f"Gemini complaint drafting failed ({type(exc).__name__}). "
+                    "Please retry or edit your draft manually."
+                ),
+                status_code=502,
+                retryable=True,
+            ) from exc
 
     raise last_err or AIProviderError(
         code="AI_PROVIDER_FAILED",

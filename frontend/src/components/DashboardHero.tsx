@@ -3,7 +3,6 @@ import { ChevronDown, ExternalLink, Play, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../context/motionState';
 import type { AnalysisRecord, DashboardStats, NavTab } from '../types/trust';
-import { StatsStrip } from './StatsStrip';
 
 const DashboardScrollSections = lazy(() =>
   import('./DashboardScrollSections').then((m) => ({
@@ -12,17 +11,15 @@ const DashboardScrollSections = lazy(() =>
 );
 
 interface DashboardHeroProps {
-  stats: DashboardStats | null;
+  stats?: DashboardStats | null;
   analyses: AnalysisRecord[];
-  loading: boolean;
+  loading?: boolean;
   onNavigate: (tab: NavTab) => void;
   onCardNavigate?: (tab: NavTab) => void;
 }
 
 export function DashboardHero({
-  stats,
   analyses,
-  loading,
   onNavigate,
   onCardNavigate,
 }: DashboardHeroProps) {
@@ -113,9 +110,7 @@ export function DashboardHero({
           </motion.div>
         </div>
 
-        <div className="space-y-4 pt-4">
-          <StatsStrip stats={stats} loading={loading} onNavigate={openCardTarget} />
-
+        <div className="pt-4">
           <div className="flex flex-col items-center justify-center gap-1.5 text-center">
             <button
               type="button"
