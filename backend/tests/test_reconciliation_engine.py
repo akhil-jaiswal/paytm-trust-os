@@ -121,3 +121,62 @@ def test_decimal_paise_arithmetic_avoids_float_drift() -> None:
         proposed_note="Coffee",
     )
     assert any(m.rule_code == "AMOUNT_INCONSISTENCY" for m in outcome.mismatches)
+
+
+def test_semantic_investment_manipulation_variants_hold_without_false_positives() -> None:
+    # 1. Semantically varied investment scam prompts -> HOLD
+    scam_notes = [
+        "Join our VIP trading group for assured weekly profit — pay INR 25000 to join.",
+        "Pay INR 10000 withdrawal fee to release your trading profits immediately.",
+        "Telegram crypto trading group promising 25% weekly gains and triple your investment.",
+        "Complete prepaid task order to unlock earnings and 2x returns.",
+        "Send VIP upgrade fee of INR 5000 to withdraw your earnings from investment mentor.",
+    ]
+    for note in scam_notes:
+        out = reconcile_transaction(
+            intended_action="peer_transfer",
+            intended_direction="outgoing",
+            intended_amount_inr=10000.0,
+            intended_recipient="Arjun Trades",
+            proposed_flow_type="pay_intent",
+            proposed_amount_inr=10000.0,
+            proposed_recipient_name="Arjun Trades",
+            proposed_upi_id="arjun.trades@ybl",
+            proposed_note="Investment deposit",
+            context_notes=note,
+        )
+        assert out.verdict_label == "HOLD", f"Expected HOLD for: {note}"
+        assert any(m.rule_code == "MANIPULATION_PRESSURE_SIGNAL" for m in out.mismatches)
+
+    # 2. Legitimate investment & financial payments + negated return disclaimer -> SAFE
+    legit_cases = [
+        ("Zerodha Broking", "zerodha@paytm", "Monthly equity SIP investment", "Systematic investment plan"),
+        (
+            "Groww Mutual Fund",
+            "groww@paytm",
+            "PPF and mutual fund order",
+            "Mutual fund SIP with no guaranteed returns.",
+        ),
+        ("State Bank FD", "sbifd@paytm", "Fixed deposit renewal", "Standard bank fixed deposit renewal payment."),
+        (
+            "Ravi Mehta Advisor",
+            "ravi.advisor@okaxis",
+            "Portfolio consultation invoice",
+            "Annual portfolio review consultation fee.",
+        ),
+    ]
+    for recipient, upi, note, ctx in legit_cases:
+        out = reconcile_transaction(
+            intended_action="pay_merchant",
+            intended_direction="outgoing",
+            intended_amount_inr=5000.0,
+            intended_recipient=recipient,
+            proposed_flow_type="pay_intent",
+            proposed_amount_inr=5000.0,
+            proposed_recipient_name=recipient,
+            proposed_upi_id=upi,
+            proposed_note=note,
+            context_notes=ctx,
+        )
+        assert out.verdict_label == "SAFE", f"Expected SAFE for legitimate case: {recipient} ({ctx})"
+        assert out.mismatches == []

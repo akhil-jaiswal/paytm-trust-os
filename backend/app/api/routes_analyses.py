@@ -78,6 +78,7 @@ def _to_analysis_response(
         risk_level=record.risk_level,  # type: ignore[arg-type]
         assessment_state=record.assessment_state,  # type: ignore[arg-type]
         verdict_label=reconciliation.verdict_label if reconciliation is not None else None,
+        assessment_authority="deterministic_firewall" if reconciliation is not None else "ai_assessment",
         flagged=record.flagged,
         detected_urls=extract_urls_from_text(record.input_excerpt),
         reconciliation=reconciliation,
@@ -167,6 +168,9 @@ def _persist_or_return_analysis(
             risk_level=intent.risk_level,
             assessment_state=output.assessment_state,
             verdict_label=reconciliation_resp.verdict_label if reconciliation_resp is not None else None,
+            assessment_authority=(
+                "deterministic_firewall" if reconciliation_resp is not None else "ai_assessment"
+            ),
             flagged=output.is_flagged,
             detected_urls=extract_urls_from_text(minimized.cleaned_text),
             reconciliation=reconciliation_resp,

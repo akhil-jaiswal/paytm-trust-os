@@ -18,20 +18,18 @@ test.describe('Paytm Trust OS — Final Targeted Polish Smoke Verification', () 
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/', { waitUntil: 'networkidle' });
-    await page.waitForTimeout(700);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     // 1. Page-specific TrustBot Tour Invitation above TrustBot with ONLY "Not Now | Start Tour"
     await expect(page.getByText('Welcome! Let me show you around.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Not Now' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Start Tour' })).toBeVisible();
-    await page.screenshot({ path: `${ARTIFACT_DIR}/polish-tour-invite-1440.png` });
+    const startTourBtn = page.getByRole('button', { name: 'Start Tour' });
+    await expect(startTourBtn).toBeVisible();
 
-    // Start Tour -> Navigate Steps -> Finish / Skip
-    await page.getByRole('button', { name: 'Start Tour' }).click();
+    // Start Tour immediately (before 8s auto-dismiss) -> Navigate Steps -> Skip
+    await startTourBtn.click();
     await expect(page.getByText('Step 1 of 4')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Protect the decision', exact: true })).toBeVisible();
-    await page.screenshot({ path: `${ARTIFACT_DIR}/polish-tour-step-1440.png` });
 
     await page.getByRole('button', { name: /^Next$/i }).click();
     await expect(page.getByText('Step 2 of 4')).toBeVisible();
@@ -136,7 +134,7 @@ test.describe('Paytm Trust OS — Final Targeted Polish Smoke Verification', () 
       .getByLabel(/Spoken Payment Transcript/i)
       .fill('Buyer sent QR code claiming scan and enter PIN to receive ₹2,500 refund.');
     await page.getByRole('button', { name: /^Check Payment$/i }).click();
-    await expect(page.getByText('HOLD — HIGH RISK')).toBeVisible();
+    await expect(page.getByText('AI RISK SIGNAL: HIGH')).toBeVisible();
 
     // 5. Intent Firewall deterministic comparison & clean labels
     await page.getByRole('button', { name: /^Intent Firewall$/i }).click();
@@ -144,6 +142,7 @@ test.describe('Paytm Trust OS — Final Targeted Polish Smoke Verification', () 
       page.getByText("Let's compare what you expect with what the payment would do."),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Not Now' }).click();
+    await page.getByRole('button', { name: /Pay-to-Receive QR \/ Link/i }).click();
     await page.getByRole('button', { name: /^Compare Payment Details$/i }).click();
     await expect(page.getByText(/You could lose ₹2,500 instead of receiving it\./i)).toBeVisible();
 

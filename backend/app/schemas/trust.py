@@ -242,6 +242,7 @@ class AnalysisResponse(BaseModel):
     risk_level: RiskLevel
     assessment_state: AssessmentState
     verdict_label: VerdictLabel | None = None
+    assessment_authority: Literal["ai_assessment", "deterministic_firewall"] = "ai_assessment"
     flagged: bool
     detected_urls: list[str] = Field(default_factory=list)
     reconciliation: ReconciliationResponse | None = None

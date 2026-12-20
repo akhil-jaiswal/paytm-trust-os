@@ -52,26 +52,55 @@ interface AnalysesWorkspaceProps {
   onInspectEvidence: (record: AnalysisRecord) => void;
 }
 
-const ASSESSMENT_BADGE: Record<AssessmentState, { label: string; headline: string; cls: string }> = {
+const DETERMINISTIC_VERDICT_BADGE: Record<
+  AssessmentState,
+  { label: string; headline: string; cls: string }
+> = {
   significant_discrepancy: {
-    label: 'HOLD — HIGH RISK',
+    label: 'HOLD — INTENT MISMATCH',
     headline: 'Stop and check before paying.',
     cls: 'border-red-500/45 bg-red-500/15 text-red-200',
   },
   verification_recommended: {
-    label: 'CAUTION',
+    label: 'CAUTION — VERIFY DETAILS',
     headline: 'Check these details first.',
     cls: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
   },
   insufficient_information: {
-    label: 'CAUTION',
-    headline: 'We need a bit more detail to be sure.',
+    label: 'CAUTION — INCOMPLETE DETAILS',
+    headline: 'We need a bit more detail for a full check.',
     cls: 'border-amber-300/35 bg-amber-400/12 text-amber-100',
   },
   no_discrepancy_detected: {
     label: 'SAFE (LIMITED CHECK)',
-    headline: 'No obvious mismatch found.',
+    headline: 'No rule conflict detected in available checks.',
     cls: 'border-emerald-400/40 bg-emerald-500/12 text-emerald-200',
+  },
+};
+
+const STANDALONE_AI_BADGE: Record<
+  AssessmentState,
+  { label: string; headline: string; cls: string }
+> = {
+  significant_discrepancy: {
+    label: 'AI RISK SIGNAL: HIGH',
+    headline: 'AI flagged potential manipulation — compare payment details before paying.',
+    cls: 'border-red-500/45 bg-red-500/15 text-red-200',
+  },
+  verification_recommended: {
+    label: 'AI RISK SIGNAL: REVIEW',
+    headline: 'AI noticed details that need checking.',
+    cls: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+  },
+  insufficient_information: {
+    label: 'AI ASSESSMENT: UNCLEAR',
+    headline: 'We need a bit more context to assess this.',
+    cls: 'border-amber-300/35 bg-amber-400/12 text-amber-100',
+  },
+  no_discrepancy_detected: {
+    label: 'AI SCREEN: NO RED FLAGS NOTED',
+    headline: 'AI did not detect red flags in this text.',
+    cls: 'border-[#00BAF2]/40 bg-[#00BAF2]/12 text-[#BAE6FD]',
   },
 };
 
@@ -326,6 +355,15 @@ export function AnalysesWorkspace({
     activeResult?.assessment_state ??
     activeResult?.extracted_intent.assessment_state ??
     (activeResult?.risk_level === 'high' ? 'significant_discrepancy' : 'verification_recommended');
+  const hasDeterministicVerdict = Boolean(
+    activeResult &&
+      (activeResult.assessment_authority === 'deterministic_firewall' ||
+        activeResult.reconciliation !== null ||
+        Boolean(activeResult.verdict_label)),
+  );
+  const activeBadge = hasDeterministicVerdict
+    ? DETERMINISTIC_VERDICT_BADGE[activeAssessmentState]
+    : STANDALONE_AI_BADGE[activeAssessmentState];
 
   const filteredHistory = analyses.filter((item) => {
     if (riskFilter !== 'all' && item.risk_level !== riskFilter) return false;
@@ -790,13 +828,18 @@ export function AnalysesWorkspace({
               </span>
             ) : (
               activeResult && (
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
-                    ASSESSMENT_BADGE[activeAssessmentState].cls
-                  }`}
-                >
-                  {ASSESSMENT_BADGE[activeAssessmentState].label}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-medium text-[#CBD5E1]">
+                    {hasDeterministicVerdict
+                      ? 'Deterministic Intent Firewall'
+                      : 'Standalone AI Risk Assessment'}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${activeBadge.cls}`}
+                  >
+                    {activeBadge.label}
+                  </span>
+                </div>
               )
             )}
           </div>
@@ -869,16 +912,24 @@ export function AnalysesWorkspace({
                 }`}
               >
                 <p className="text-sm font-semibold text-[#F7FAFC]">
-                  {ASSESSMENT_BADGE[activeAssessmentState].headline}
+                  {activeBadge.headline}
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-[#CBD5E1]">
                   {activeResult.extracted_intent.summary}
                 </p>
-                {activeAssessmentState === 'no_discrepancy_detected' && (
+                {!hasDeterministicVerdict ? (
                   <p className="mt-2 text-xs text-[#9FB0C7]">
-                    Matching details do not prove that a recipient or investment is genuine —
-                    always confirm independently.
+                    This is a standalone Gemini AI risk screen — not a canonical deterministic SAFE /
+                    CAUTION / HOLD verdict. Compare actual payment details in{' '}
+                    <strong>Intent Firewall</strong> before paying.
                   </p>
+                ) : (
+                  activeAssessmentState === 'no_discrepancy_detected' && (
+                    <p className="mt-2 text-xs text-[#9FB0C7]">
+                      Matching details do not prove that a recipient or investment is genuine —
+                      always confirm independently.
+                    </p>
+                  )
                 )}
               </div>
 
@@ -1126,6 +1177,12 @@ export function AnalysesWorkspace({
                     </p>
                   )}
                   <p>
+                    Decision Authority:{' '}
+                    {hasDeterministicVerdict
+                      ? `Canonical Deterministic Intent Firewall Verdict (${activeResult.verdict_label ?? activeAssessmentState})`
+                      : 'Standalone Gemini AI Risk Assessment (run Intent Firewall for canonical SAFE / CAUTION / HOLD verdict)'}
+                  </p>
+                  <p>
                     Detected Language: {activeResult.detected_language ?? activeResult.language} |
                     Assessment State: {activeResult.assessment_state ?? activeAssessmentState}
                   </p>
@@ -1224,7 +1281,9 @@ export function AnalysesWorkspace({
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] uppercase text-[#00BAF2]">
-                      {(item.assessment_state ?? item.risk_level).replace(/_/g, ' ')}
+                      {item.verdict_label
+                        ? `Firewall: ${item.verdict_label}`
+                        : `AI Check: ${(item.assessment_state ?? item.risk_level).replace(/_/g, ' ')}`}
                     </span>
                     <span className="text-xs font-semibold text-[#F7FAFC]">
                       {item.extracted_intent.claimed_purpose}

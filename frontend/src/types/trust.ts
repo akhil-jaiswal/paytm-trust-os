@@ -179,6 +179,7 @@ export interface AnalysisRecord {
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
   verdict_label?: VerdictLabel | null;
+  assessment_authority?: 'ai_assessment' | 'deterministic_firewall';
   flagged: boolean;
   detected_urls?: string[];
   reconciliation: ReconciliationRecord | null;

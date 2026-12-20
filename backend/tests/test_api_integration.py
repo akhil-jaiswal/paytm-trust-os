@@ -230,6 +230,8 @@ def test_separate_linked_reconciliation_updates_resolution_on_sandbox_decision(c
         },
     )
     assert analysis_resp.status_code == 201
+    assert analysis_resp.json()["verdict_label"] is None
+    assert analysis_resp.json()["assessment_authority"] == "ai_assessment"
     analysis_id = analysis_resp.json()["id"]
 
     recon_resp = client.post(

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+import pytest
 from fastapi.testclient import TestClient
 
 
@@ -287,3 +288,77 @@ def test_prepare_report_email_validates_linked_analysis_and_reconciliation(
     assert ok_resp.status_code == 200
     assert "Customer expected INR 2500 refund." in str(captured.get("linked_analysis_summary"))
     assert "HOLD" in str(ok_resp.json()["firewall_verdict_preserved"])
+
+
+@pytest.mark.asyncio
+async def test_prepare_email_handles_mocked_gemini_failures_safely() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from app.core.config import Settings
+    from app.services.ai_provider import AIProviderError, genai_errors
+    from app.services.report_email_service import prepare_fraud_complaint_email
+
+    settings = Settings(
+        database_url="postgresql+psycopg://localhost:5432/paytm_trust_os_test",
+        gemini_api_key="dummy-mock-only",
+    )
+
+    class _FakeApiErr(genai_errors.APIError):
+        def __init__(self, code: int, message: str) -> None:
+            Exception.__init__(self, message)
+            self.code = code
+            self.message = message
+            self.response = SimpleNamespace(headers={})
+
+    # 1. Unexpected SDK/network exception -> typed AI_UPSTREAM_ERROR (never raw 500)
+    with patch("app.services.report_email_service.genai.Client") as mock_client_cls:
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = RuntimeError("Socket closed")
+        mock_client_cls.return_value = mock_client
+        with pytest.raises(AIProviderError) as err:
+            await prepare_fraud_complaint_email(
+                settings=settings,
+                source_type="manual_real",
+                scam_category="accidental_transfer",
+                story="Transferred INR 500 to wrong UPI ID.",
+                money_lost=True,
+                amount_inr="500",
+                transaction_date=None,
+                transaction_reference=None,
+                payment_app="Paytm",
+                recipient_details=None,
+                linked_analysis_summary=None,
+                firewall_verdict=None,
+            )
+        assert err.value.code == "AI_UPSTREAM_ERROR"
+        assert err.value.status_code == 502
+
+    # 2. Exhausted daily quota 429 halts on attempt 1 without wasted retries
+    with (
+        patch("app.services.report_email_service.asyncio.sleep", new=AsyncMock()) as sleep_mock,
+        patch("app.services.report_email_service.genai.Client") as mock_client_cls,
+    ):
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = _FakeApiErr(
+            429, "Quota exceeded for GenerateRequestsPerDayPerProjectPerModel"
+        )
+        mock_client_cls.return_value = mock_client
+        with pytest.raises(AIProviderError) as q_err:
+            await prepare_fraud_complaint_email(
+                settings=settings,
+                source_type="manual_real",
+                scam_category="other",
+                story="Transferred INR 500 to wrong UPI ID.",
+                money_lost=False,
+                amount_inr="500",
+                transaction_date=None,
+                transaction_reference=None,
+                payment_app=None,
+                recipient_details=None,
+                linked_analysis_summary=None,
+                firewall_verdict=None,
+            )
+        assert q_err.value.code == "AI_QUOTA_EXHAUSTED"
+        assert mock_client.models.generate_content.call_count == 1
+        assert sleep_mock.await_count == 0

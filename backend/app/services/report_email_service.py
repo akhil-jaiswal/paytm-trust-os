@@ -152,7 +152,7 @@ async def prepare_fraud_complaint_email(
                     retryable=True,
                 )
             parsed = _GeminiReportEmailWire.model_validate(json.loads(raw_text))
-            latency_ms = int((time.perf_counter() - started) * 1000)
+            latency_ms = max(1, int((time.perf_counter() - started) * 1000))
             return ReportEmailPrepareResponse(
                 detected_language=parsed.detected_language,
                 extracted_facts=[
@@ -173,6 +173,8 @@ async def prepare_fraud_complaint_email(
                 ai_model=settings.gemini_model,
                 ai_latency_ms=latency_ms,
             )
+        except AIProviderError:
+            raise
         except TimeoutError as exc:
             last_err = AIProviderError(
                 code="AI_PROVIDER_TIMEOUT",
@@ -196,6 +198,16 @@ async def prepare_fraud_complaint_email(
                 await asyncio.sleep(wait_seconds)
                 continue
             raise err from exc
+        except Exception as exc:
+            raise AIProviderError(
+                code="AI_UPSTREAM_ERROR",
+                message=(
+                    f"Gemini complaint drafting failed ({type(exc).__name__}). "
+                    "Please retry or edit your draft manually."
+                ),
+                status_code=502,
+                retryable=True,
+            ) from exc
 
     raise last_err or AIProviderError(
         code="AI_PROVIDER_FAILED",
