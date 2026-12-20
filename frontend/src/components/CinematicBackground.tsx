@@ -201,25 +201,37 @@ export function CinematicBackground({ dimmed }: { dimmed: boolean }) {
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(90deg, rgba(7,11,20,0.88) 0%, rgba(7,11,20,0.68) 34%, rgba(7,11,20,0.22) 65%, rgba(7,11,20,0.34) 100%)',
+            'linear-gradient(90deg, rgba(6,13,28,0.95) 0%, rgba(6,13,28,0.82) 32%, rgba(6,13,28,0.22) 60%, rgba(6,13,28,0.38) 100%)',
         }}
       />
       {/* Extra mobile portrait readability scrim so centered subjects stay subtle under mobile text */}
-      <div className="absolute inset-0 bg-[#070B14]/38 md:hidden" />
+      <div className="absolute inset-0 bg-[#060D1C]/42 md:hidden" />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(7,11,20,0.52) 0%, rgba(7,11,20,0.06) 28%, rgba(7,11,20,0.12) 72%, rgba(7,11,20,0.74) 100%)',
+            'linear-gradient(180deg, rgba(6,13,28,0.65) 0%, rgba(6,13,28,0.04) 26%, rgba(6,13,28,0.14) 72%, rgba(6,13,28,0.86) 100%)',
         }}
       />
 
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-45" />
-
-      {/* Subtle workspace readability scrim on non-dashboard views while keeping global video visible */}
+      {/* Ambient cyan and deep-blue atmospheric lighting */}
       <div
-        className={`absolute inset-0 bg-[#070B14] transition-opacity duration-500 ${
-          dimmed ? 'opacity-28' : 'opacity-0'
+        className={`ambient-animated absolute -left-24 top-1/4 h-[420px] w-[420px] rounded-full bg-[#002970]/25 blur-[130px] transition-opacity duration-700 ${
+          effectivelyPaused ? 'opacity-40' : 'animate-pulse opacity-65'
+        }`}
+      />
+      <div
+        className={`ambient-animated absolute right-[12%] top-[18%] h-[360px] w-[360px] rounded-full bg-[#00BAF2]/12 blur-[140px] transition-opacity duration-700 ${
+          effectivelyPaused ? 'opacity-30' : 'animate-pulse opacity-55'
+        }`}
+      />
+
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-70" />
+
+      {/* Workspace readability scrim on non-dashboard views */}
+      <div
+        className={`absolute inset-0 bg-[#060D1C] transition-opacity duration-500 ${
+          dimmed ? 'opacity-72' : 'opacity-0'
         }`}
       />
     </div>
