@@ -27,6 +27,18 @@ export type AssessmentState =
   | 'no_discrepancy_detected';
 export type UncertaintyStatus = 'clear' | 'partial' | 'insufficient';
 export type ProposedFlowType = 'pay_intent' | 'collect_request' | 'qr_scan' | 'mandate' | 'unknown';
+
+export const PROPOSED_FLOW_LABELS: Record<ProposedFlowType, string> = {
+  qr_scan: 'QR Payment',
+  pay_intent: 'Payment Link',
+  collect_request: 'Outgoing Payment Request',
+  mandate: 'AutoPay Mandate',
+  unknown: 'Payment Request',
+};
+
+export function formatProposedFlowLabel(flow: ProposedFlowType): string {
+  return PROPOSED_FLOW_LABELS[flow] ?? 'Payment Request';
+}
 export type InputMode = 'text' | 'screenshot' | 'voice_transcript' | 'manual';
 export type LanguageCode = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
 export type ResponseLanguage = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';

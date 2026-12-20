@@ -413,22 +413,13 @@ def _build_deterministic_red_response(
     if already_paid_reported:
         post_reply, post_steps = _build_post_payment_lines(lang)
         if lang == "hi":
-            note = (
-                "चेतावनी: यह मार्गदर्शन आपके द्वारा बताई गई स्थिति और सत्र के साक्ष्यों पर "
-                "आधारित है; यह बैंक पुष्टि या रिकवरी की गारंटी नहीं है।"
-            )
+            note = "उपयोगकर्ता-रिपोर्टेड स्थिति; बैंक सत्यापन या रिकवरी गारंटी नहीं।"
         elif lang == "hinglish":
-            note = (
-                "Note: Yeh guidance aapki user-reported info aur session records par based hai; "
-                "yeh bank confirmation ya recovery guarantee nahi hai."
-            )
+            note = "User-reported info only; bank confirmation ya recovery guarantee nahi hai."
         elif lang == "kn":
-            note = "ಸೂಚನೆ: ಇದು ಬಳಕೆದಾರ ವರದಿ ಮತ್ತು ಸೆಷನ್ ದಾಖಲೆಗಳ ಆಧಾರಿತ ಮಾರ್ಗದರ್ಶನ; ಬ್ಯಾಂಕ್ ದೃಢೀಕರಣ ಅಥವಾ ಹಣ ವಾಪಸಾತಿ ಭರವಸೆಯಲ್ಲ."
+            note = "ಬಳಕೆದಾರ ವರದಿ ಮಾತ್ರ; ಬ್ಯಾಂಕ್ ದೃಢೀಕರಣ ಅಥವಾ ಹಣ ವಾಪಸಾತಿ ಭರವಸೆಯಲ್ಲ."
         else:
-            note = (
-                "Note: Guidance reflects your user-reported completion and linked session records "
-                "only; it is not verified bank settlement or a recovery guarantee."
-            )
+            note = "User-reported completion only — not verified bank settlement or a recovery guarantee."
         return post_reply, post_steps, note
 
     if kind == "direction":
@@ -607,22 +598,13 @@ def _build_deterministic_red_response(
             ]
 
     if lang == "hi":
-        note = (
-            "यह आकलन सत्र में उपलब्ध साक्ष्यों पर आधारित एक सिमुलेशन-स्तरीय चेतावनी है; "
-            "यह बैंक निपटान या कानूनी पहचान का प्रमाण नहीं है।"
-        )
+        note = "सिमुलेशन चेतावनी; बैंक निपटान या कानूनी पहचान का प्रमाण नहीं।"
     elif lang == "hinglish":
-        note = (
-            "Yeh warning session ke linked records par based simulation check hai; "
-            "yeh bank settlement ya final identity proof nahi hai."
-        )
+        note = "Simulation check only — bank settlement ya identity proof nahi hai."
     elif lang == "kn":
-        note = "ಈ ಎಚ್ಚರಿಕೆ ಸೆಷನ್ ದಾಖಲೆಗಳ ಆಧಾರಿತ ಸಿಮ್ಯುಲೇಶನ್ ಪರಿಶೀಲನೆಯಾಗಿದೆ; ಇದು ಬ್ಯಾಂಕ್ ದೃಢೀಕರಣವಲ್ಲ."
+        note = "ಸಿಮ್ಯುಲೇಶನ್ ಪರಿಶೀಲನೆ ಮಾತ್ರ; ಬ್ಯಾಂಕ್ ದೃಢೀಕರಣವಲ್ಲ."
     else:
-        note = (
-            "Based on linked session evidence as a pre-payment simulation check only; "
-            "this is not verified bank settlement or guaranteed fraud proof."
-        )
+        note = "Simulation check only — not verified bank settlement or guaranteed fraud proof."
     return reply, steps, note
 
 

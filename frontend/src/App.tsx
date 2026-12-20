@@ -257,7 +257,7 @@ function TrustOSInner({
         </div>
       )}
 
-      <main className={activeTab === 'dashboard' ? 'relative z-10' : 'relative z-10 pb-20'}>
+      <main className={activeTab === 'dashboard' ? 'relative z-10' : 'relative z-10 pb-36 sm:pb-40'}>
         <AnimatePresence mode="wait">
           {activeTab === 'dashboard' && (
             <motion.div
