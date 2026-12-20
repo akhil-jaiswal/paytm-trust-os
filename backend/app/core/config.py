@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     app_port: int = Field(default=8000, ge=1, le=65535)
 
     database_url: str = Field(
-        default="postgresql+psycopg://akhiljaiswal@localhost:5432/paytm_trust_os",
+        default="postgresql+psycopg://localhost:5432/paytm_trust_os",
         min_length=10,
     )
+    test_database_url: str | None = None
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"])
 
     ai_provider: Literal["gemini"] = "gemini"
@@ -70,7 +71,7 @@ class Settings(BaseSettings):
             raise ValueError("Wildcard '*' is disallowed in CORS_ORIGINS when session cookies are enabled.")
         return origins
 
-    @field_validator("gemini_api_key", "web_risk_api_key", mode="before")
+    @field_validator("test_database_url", "gemini_api_key", "web_risk_api_key", mode="before")
     @classmethod
     def normalize_empty_key(cls, value: object) -> str | None:
         if value is None:

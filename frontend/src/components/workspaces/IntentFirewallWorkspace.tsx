@@ -19,22 +19,25 @@ import { useOptionalTrustBot } from '../../context/trustBotState';
 import { useOptionalProductTour } from '../tour/tourState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
-import type {
-  AnalysisRecord,
-  IntendedAction,
-  IntendedDirection,
-  ProposedFlowType,
-  ReconciliationRecord,
-  SandboxDecision,
+import {
+  formatProposedFlowLabel,
+  type AnalysisRecord,
+  type IntendedAction,
+  type IntendedDirection,
+  type ProposedFlowType,
+  type ReconciliationRecord,
+  type SandboxDecision,
 } from '../../types/trust';
 
 interface IntentFirewallWorkspaceProps {
   linkedAnalysis: AnalysisRecord | null;
   reconciliations: ReconciliationRecord[];
   onReconciliationChanged: () => Promise<void>;
+  onActiveReconciliationChange?: (rec: ReconciliationRecord | null) => void;
 }
 
 const ACTION_IMPLIED_DIRECTION: Partial<Record<IntendedAction, IntendedDirection>> = {
+  receive_payment: 'incoming',
   receive_refund: 'incoming',
   receive_prize: 'incoming',
   pay_merchant: 'outgoing',
@@ -43,43 +46,58 @@ const ACTION_IMPLIED_DIRECTION: Partial<Record<IntendedAction, IntendedDirection
   account_verification: 'none',
 };
 
+function deriveDisplayVerdict(rec: ReconciliationRecord): 'SAFE' | 'CAUTION' | 'HOLD' {
+  if (rec.verdict_label) return rec.verdict_label;
+  if (rec.mismatch_detected || rec.overall_verdict === 'mismatch_detected') return 'HOLD';
+  if (rec.overall_verdict === 'no_rule_conflict_detected') return 'SAFE';
+  return 'CAUTION';
+}
+
 export function IntentFirewallWorkspace({
   linkedAnalysis,
-  reconciliations,
   onReconciliationChanged,
+  onActiveReconciliationChange,
 }: IntentFirewallWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
   const trustBot = useOptionalTrustBot();
   const productTour = useOptionalProductTour();
   const linkedIntent = linkedAnalysis?.extracted_intent ?? null;
+  const linkedProposedFlow: ProposedFlowType =
+    linkedAnalysis?.reconciliation?.proposed_flow_type ??
+    (linkedIntent?.intended_direction === 'outgoing' ? 'pay_intent' : 'qr_scan');
   const [intendedAction, setIntendedAction] = useState<IntendedAction>(
-    linkedIntent?.intended_action ?? 'receive_refund',
+    linkedIntent?.intended_action ?? 'unknown',
   );
   const [intendedDirection, setIntendedDirection] = useState<IntendedDirection>(
-    linkedIntent?.intended_direction ?? 'incoming',
+    linkedIntent?.intended_direction ?? 'unknown',
   );
   const [intendedAmount, setIntendedAmount] = useState(
     linkedIntent?.stated_amount_inr !== null && linkedIntent?.stated_amount_inr !== undefined
       ? String(linkedIntent.stated_amount_inr)
-      : '2500',
+      : '',
   );
   const [intendedRecipient, setIntendedRecipient] = useState(
-    linkedIntent?.stated_counterparty ?? 'Classifieds Buyer Refund',
+    linkedIntent?.stated_counterparty ?? '',
   );
-  const [proposedFlow, setProposedFlow] = useState<ProposedFlowType>('collect_request');
+  const [proposedFlow, setProposedFlow] = useState<ProposedFlowType>(linkedProposedFlow);
   const [proposedAmount, setProposedAmount] = useState(
-    linkedIntent?.stated_amount_inr !== null && linkedIntent?.stated_amount_inr !== undefined
-      ? String(linkedIntent.stated_amount_inr)
-      : '2500',
+    linkedAnalysis?.reconciliation?.proposed_amount_inr !== null &&
+      linkedAnalysis?.reconciliation?.proposed_amount_inr !== undefined
+      ? String(linkedAnalysis.reconciliation.proposed_amount_inr)
+      : linkedIntent?.stated_amount_inr !== null && linkedIntent?.stated_amount_inr !== undefined
+        ? String(linkedIntent.stated_amount_inr)
+        : '',
   );
-  const [proposedRecipientName, setProposedRecipientName] = useState('Vikram S.');
+  const [proposedRecipientName, setProposedRecipientName] = useState(
+    linkedAnalysis?.reconciliation?.proposed_recipient_name ?? '',
+  );
   const [proposedUpiId, setProposedUpiId] = useState(
-    linkedIntent?.stated_upi_id ?? 'vikram.pay91@okaxis',
+    linkedAnalysis?.reconciliation?.proposed_upi_id ?? linkedIntent?.stated_upi_id ?? '',
   );
-  const [proposedNote, setProposedNote] = useState('Approve to receive refund');
-  const [contextNotes, setContextNotes] = useState(
-    linkedAnalysis?.input_excerpt ?? 'Urgent 3 minute expiry claimed on phone call.',
+  const [proposedNote, setProposedNote] = useState(
+    linkedAnalysis?.reconciliation?.proposed_note ?? '',
   );
+  const [contextNotes, setContextNotes] = useState(linkedAnalysis?.input_excerpt ?? '');
 
   const [running, setRunning] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
@@ -87,8 +105,17 @@ export function IntentFirewallWorkspace({
   const [notesOpen, setNotesOpen] = useState(false);
   const [showAllReasons, setShowAllReasons] = useState(false);
   const [activeRec, setActiveRec] = useState<ReconciliationRecord | null>(
-    reconciliations[0] ?? null,
+    linkedAnalysis?.reconciliation ?? null,
   );
+
+  const invalidateActiveResult = () => {
+    setErrorMsg(null);
+    setShowAllReasons(false);
+    if (activeRec !== null) {
+      setActiveRec(null);
+      onActiveReconciliationChange?.(null);
+    }
+  };
 
   const handleActionChange = (nextAction: IntendedAction) => {
     setIntendedAction(nextAction);
@@ -98,6 +125,12 @@ export function IntentFirewallWorkspace({
     } else if (nextAction === 'unknown') {
       setIntendedDirection('unknown');
     }
+    invalidateActiveResult();
+  };
+
+  const handleProposedFlowChange = (nextFlow: ProposedFlowType) => {
+    setProposedFlow(nextFlow);
+    invalidateActiveResult();
   };
 
   const applyPreset = (presetId: string) => {
@@ -114,8 +147,7 @@ export function IntentFirewallWorkspace({
     setProposedUpiId(p.proposed_upi_id ?? '');
     setProposedNote(p.proposed_note ?? '');
     setContextNotes(p.context_notes ?? '');
-    setErrorMsg(null);
-    setShowAllReasons(false);
+    invalidateActiveResult();
   };
 
   const handleRunCheck = async () => {
@@ -140,6 +172,7 @@ export function IntentFirewallWorkspace({
         context_notes: contextNotes.trim() || null,
       });
       setActiveRec(result);
+      onActiveReconciliationChange?.(result);
       trustBot?.notifyReconciliationCompleted(result);
       await onReconciliationChanged();
     } catch (err) {
@@ -157,6 +190,7 @@ export function IntentFirewallWorkspace({
     try {
       const updated = await trustApi.updateSandboxDecision(activeRec.id, decision);
       setActiveRec(updated);
+      onActiveReconciliationChange?.(updated);
       trustBot?.notifySandboxDecision(updated);
       await onReconciliationChanged();
     } finally {
@@ -169,12 +203,13 @@ export function IntentFirewallWorkspace({
   );
 
   const mismatchCats = new Set((activeRec?.mismatches ?? []).map((m) => m.category));
+  const canonicalVerdict = activeRec ? deriveDisplayVerdict(activeRec) : null;
   const shieldToneClass =
-    activeRec === null
+    canonicalVerdict === null
       ? 'border-[#00BAF2]/45 bg-[#002970]/70 text-[#00BAF2]'
-      : activeRec.mismatch_detected
+      : canonicalVerdict === 'HOLD'
         ? 'border-red-500/55 bg-red-500/20 text-red-300'
-        : activeRec.overall_verdict === 'no_rule_conflict_detected'
+        : canonicalVerdict === 'SAFE'
           ? 'border-[#00BAF2]/50 bg-[#00BAF2]/18 text-[#00BAF2]'
           : 'border-amber-400/55 bg-amber-500/18 text-amber-200';
 
@@ -184,7 +219,7 @@ export function IntentFirewallWorkspace({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
       transition={{ duration: 0.32 }}
-      className="mx-auto w-full max-w-[1380px] space-y-6 px-4 pb-12 pt-6 sm:px-6 lg:px-8"
+      className="mx-auto w-full max-w-[1380px] space-y-6 px-4 pb-36 pt-6 sm:px-6 sm:pb-40 lg:px-8"
     >
       {/* Header + Simulation Banner */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -307,9 +342,7 @@ export function IntentFirewallWorkspace({
               />
             </div>
             <span className="text-center text-[11px] font-semibold uppercase tracking-wider text-[#F7FAFC]">
-              {activeRec
-                ? (activeRec.assessment_state ?? activeRec.overall_verdict).replace(/_/g, ' ')
-                : 'Ready to Reconcile'}
+              {canonicalVerdict ?? 'Ready to Reconcile'}
             </span>
           </div>
 
@@ -409,11 +442,12 @@ export function IntentFirewallWorkspace({
                   onChange={(e) => handleActionChange(e.target.value as IntendedAction)}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 >
+                  <option value="receive_payment">Receive Payment</option>
                   <option value="receive_refund">Receive Refund</option>
-                  <option value="receive_prize">Receive Prize / Cashback</option>
+                  <option value="receive_prize">Prize / Cashback</option>
                   <option value="pay_merchant">Pay Merchant / Bill</option>
-                  <option value="peer_transfer">Send Money to Friend / Contact</option>
-                  <option value="kyc_update">KYC / Account Verification</option>
+                  <option value="peer_transfer">Send to Contact</option>
+                  <option value="kyc_update">KYC / Verification</option>
                   <option value="unknown">Unsure / Unknown</option>
                 </select>
               </label>
@@ -421,12 +455,15 @@ export function IntentFirewallWorkspace({
                 Receive or send money?
                 <select
                   value={intendedDirection}
-                  onChange={(e) => setIntendedDirection(e.target.value as IntendedDirection)}
+                  onChange={(e) => {
+                    setIntendedDirection(e.target.value as IntendedDirection);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 >
-                  <option value="incoming">Receive Money (Incoming)</option>
-                  <option value="outgoing">Send Money (Outgoing)</option>
-                  <option value="none">No Money Should Move</option>
+                  <option value="incoming">Receive (Incoming)</option>
+                  <option value="outgoing">Send (Outgoing)</option>
+                  <option value="none">No Money Moves</option>
                   <option value="unknown">Unsure / Unknown</option>
                 </select>
               </label>
@@ -435,7 +472,10 @@ export function IntentFirewallWorkspace({
                 <input
                   type="number"
                   value={intendedAmount}
-                  onChange={(e) => setIntendedAmount(e.target.value)}
+                  onChange={(e) => {
+                    setIntendedAmount(e.target.value);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 />
               </label>
@@ -444,7 +484,10 @@ export function IntentFirewallWorkspace({
                 <input
                   type="text"
                   value={intendedRecipient}
-                  onChange={(e) => setIntendedRecipient(e.target.value)}
+                  onChange={(e) => {
+                    setIntendedRecipient(e.target.value);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 />
               </label>
@@ -460,13 +503,13 @@ export function IntentFirewallWorkspace({
                 Type of payment request
                 <select
                   value={proposedFlow}
-                  onChange={(e) => setProposedFlow(e.target.value as ProposedFlowType)}
+                  onChange={(e) => handleProposedFlowChange(e.target.value as ProposedFlowType)}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 >
-                  <option value="qr_scan">QR Code Payment (Sends money out)</option>
-                  <option value="pay_intent">Payment Link / App Request (Sends money out)</option>
-                  <option value="collect_request">Outgoing Payment Request (Sends money out)</option>
-                  <option value="mandate">AutoPay Mandate (Recurring out)</option>
+                  <option value="qr_scan">QR Payment (Out)</option>
+                  <option value="pay_intent">Payment Link (Out)</option>
+                  <option value="collect_request">Outgoing Request (Legacy)</option>
+                  <option value="mandate">AutoPay Mandate</option>
                 </select>
               </label>
               <label className="text-xs text-[#CBD5E1]">
@@ -474,7 +517,10 @@ export function IntentFirewallWorkspace({
                 <input
                   type="number"
                   value={proposedAmount}
-                  onChange={(e) => setProposedAmount(e.target.value)}
+                  onChange={(e) => {
+                    setProposedAmount(e.target.value);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 />
               </label>
@@ -483,7 +529,10 @@ export function IntentFirewallWorkspace({
                 <input
                   type="text"
                   value={proposedRecipientName}
-                  onChange={(e) => setProposedRecipientName(e.target.value)}
+                  onChange={(e) => {
+                    setProposedRecipientName(e.target.value);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 />
               </label>
@@ -492,7 +541,10 @@ export function IntentFirewallWorkspace({
                 <input
                   type="text"
                   value={proposedUpiId}
-                  onChange={(e) => setProposedUpiId(e.target.value)}
+                  onChange={(e) => {
+                    setProposedUpiId(e.target.value);
+                    invalidateActiveResult();
+                  }}
                   className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                 />
               </label>
@@ -519,7 +571,10 @@ export function IntentFirewallWorkspace({
                     <input
                       type="text"
                       value={proposedNote}
-                      onChange={(e) => setProposedNote(e.target.value)}
+                      onChange={(e) => {
+                        setProposedNote(e.target.value);
+                        invalidateActiveResult();
+                      }}
                       className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                     />
                   </label>
@@ -528,7 +583,10 @@ export function IntentFirewallWorkspace({
                     <input
                       type="text"
                       value={contextNotes}
-                      onChange={(e) => setContextNotes(e.target.value)}
+                      onChange={(e) => {
+                        setContextNotes(e.target.value);
+                        invalidateActiveResult();
+                      }}
                       className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
                     />
                   </label>
@@ -592,7 +650,7 @@ export function IntentFirewallWorkspace({
                     ) : (
                       <ArrowDownLeft className="h-3 w-3" />
                     )}
-                    {(activeRec?.proposed_flow_type ?? proposedFlow).replace(/_/g, ' ').toUpperCase()}
+                    {formatProposedFlowLabel(activeRec?.proposed_flow_type ?? proposedFlow)}
                   </span>
                   <p className="mt-2 text-base font-semibold text-[#F7FAFC]">
                     {activeRec?.proposed_recipient_name ?? (proposedRecipientName || 'Unnamed Recipient')}
@@ -659,16 +717,16 @@ export function IntentFirewallWorkspace({
 
                 <div
                   className={`rounded-xl border p-3.5 text-xs ${
-                    activeRec.mismatch_detected
+                    canonicalVerdict === 'HOLD'
                       ? 'border-red-500/45 bg-red-500/14 text-red-100'
-                      : activeRec.overall_verdict === 'no_rule_conflict_detected'
+                      : canonicalVerdict === 'SAFE'
                         ? 'border-[#00BAF2]/40 bg-[#00BAF2]/12 text-[#F7FAFC]'
                         : 'border-amber-400/40 bg-amber-500/14 text-amber-100'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-semibold uppercase tracking-wide">
-                      {activeRec.mismatch_detected ? (
+                      {canonicalVerdict === 'HOLD' ? (
                         <ShieldAlert className="h-4 w-4 text-red-400" />
                       ) : (
                         <CheckCircle2 className="h-4 w-4 text-[#00BAF2]" />
@@ -676,15 +734,23 @@ export function IntentFirewallWorkspace({
                       {activeRec.intended_direction === 'incoming' &&
                       isDebitFlow &&
                       activeRec.proposed_amount_inr !== null
-                        ? `You could lose ₹${activeRec.proposed_amount_inr.toLocaleString('en-IN')} instead of receiving it.`
-                        : activeRec.mismatch_detected
-                          ? 'This request does not match what you expected'
-                          : activeRec.overall_verdict.replace(/_/g, ' ')}
+                        ? `${canonicalVerdict}: You could lose ₹${activeRec.proposed_amount_inr.toLocaleString('en-IN')} instead of receiving it.`
+                        : canonicalVerdict === 'HOLD'
+                          ? 'HOLD — This request does not match what you expected'
+                          : canonicalVerdict === 'SAFE'
+                            ? 'SAFE — No rule conflict detected'
+                            : 'CAUTION — Verification recommended'}
                     </span>
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed opacity-90">
-                    {activeRec.safety_disclaimer}
+                    Simulation only — no real money moves. No mismatch does not guarantee safety.
                   </p>
+                  <details className="mt-1.5 text-[11px] opacity-85">
+                    <summary className="cursor-pointer font-medium underline underline-offset-2">
+                      Full safety disclaimer
+                    </summary>
+                    <p className="mt-1 leading-relaxed">{activeRec.safety_disclaimer}</p>
+                  </details>
                 </div>
 
                 {activeRec.mismatches.length > 0 && (

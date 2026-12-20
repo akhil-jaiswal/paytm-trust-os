@@ -149,7 +149,7 @@ def test_url_inspector_blocks_ssrf_redacts_secrets_and_flags_phishing() -> None:
 @pytest.mark.asyncio
 async def test_url_reputation_unconfigured_vs_mocked_responses() -> None:
     unconf = Settings(
-        database_url="postgresql+psycopg://akhiljaiswal@localhost:5432/paytm_trust_os_test",
+        database_url="postgresql+psycopg://localhost:5432/paytm_trust_os_test",
         web_risk_api_key=None,
     )
     res_unconf = await check_url_reputation(
@@ -161,7 +161,7 @@ async def test_url_reputation_unconfigured_vs_mocked_responses() -> None:
     assert "unavailable" in res_unconf.message.lower()
 
     conf = Settings(
-        database_url="postgresql+psycopg://akhiljaiswal@localhost:5432/paytm_trust_os_test",
+        database_url="postgresql+psycopg://localhost:5432/paytm_trust_os_test",
         web_risk_api_key="dummy-test-key",
     )
     mal_client = httpx.AsyncClient(
@@ -246,7 +246,7 @@ def test_trustbot_routes_consent_states_failures_and_status(client_factory) -> N
 def test_resolution_idor_delete_alert_dedup_and_upload_validation(client_factory) -> None:
     app.dependency_overrides[get_ai_provider] = lambda: FakeAIProviderForAudit()
     app.dependency_overrides[get_settings] = lambda: Settings(
-        database_url="postgresql+psycopg://akhiljaiswal@localhost:5432/paytm_trust_os_test",
+        database_url="postgresql+psycopg://localhost:5432/paytm_trust_os_test",
         gemini_api_key="test-key-in-memory",
     )
     try:
@@ -357,41 +357,56 @@ def test_classify_gemini_quota_exhaustion_vs_transient_rate_limit() -> None:
 
 @pytest.mark.asyncio
 async def test_eval_checkpoint_resume_without_live_calls(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import hashlib
     import json
     from pathlib import Path
 
-    from eval.run_eval import run_evaluation
-
-    ds = Path(tmp_path / "mini_eval.json")
-    ds.write_text(
-        json.dumps(
-            [
-                {
-                    "id": "CKPT-1",
-                    "category": "direction_discrepancy",
-                    "language": "en",
-                    "text": "Expecting refund INR 500.",
-                    "expected_action": "receive_refund",
-                    "expected_direction": "incoming",
-                    "expected_mismatch": True,
-                    "expected_uncertainty": False,
-                    "expected_redaction": False,
-                    "proposed_transaction": {
-                        "proposed_flow_type": "collect_request",
-                        "proposed_amount_inr": 500,
-                        "proposed_recipient_name": "Agent",
-                        "proposed_upi_id": "agent@okaxis",
-                        "proposed_note": "Refund",
-                    },
-                }
-            ]
-        )
+    from eval.run_eval import (
+        METHODOLOGY_VERSION,
+        PREDICTION_PIPELINE_VERSION,
+        run_evaluation,
+        scenario_input_hash,
+        split_scenario,
     )
+
+    settings = get_settings()
+    ds = Path(tmp_path / "mini_eval.json")
+    raw_items = [
+        {
+            "id": "CKPT-1",
+            "category": "direction_discrepancy",
+            "language": "en",
+            "text": "Expecting refund INR 500.",
+            "expected_action": "receive_refund",
+            "expected_direction": "incoming",
+            "expected_mismatch": True,
+            "expected_uncertainty": False,
+            "expected_redaction": False,
+            "proposed_transaction": {
+                "proposed_flow_type": "collect_request",
+                "proposed_amount_inr": 500,
+                "proposed_recipient_name": "Agent",
+                "proposed_upi_id": "agent@okaxis",
+                "proposed_note": "Refund",
+            },
+        }
+    ]
+    ds_text = json.dumps(raw_items)
+    ds.write_text(ds_text)
+    ds_hash = hashlib.sha256(ds_text.encode("utf-8")).hexdigest()
+    sc_input, _ = split_scenario(raw_items[0])
+
     ckpt = Path(tmp_path / "ckpt.jsonl")
     ckpt.write_text(
         json.dumps(
             {
                 "id": "CKPT-1",
+                "methodology_version": METHODOLOGY_VERSION,
+                "prediction_pipeline_version": PREDICTION_PIPELINE_VERSION,
+                "dataset_sha256": ds_hash,
+                "input_sha256": scenario_input_hash(sc_input),
+                "provider": settings.ai_provider,
+                "model": settings.gemini_model,
                 "ai_ok": True,
                 "ai_err": None,
                 "latency_ms": 123,

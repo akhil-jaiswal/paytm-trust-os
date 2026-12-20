@@ -21,6 +21,7 @@ import { ApiError, trustApi } from '../../lib/api';
 import { useSpeechCapture } from '../../lib/useSpeechCapture';
 import type {
   AnalysisRecord,
+  PendingComplaintHandoff,
   ResolutionCase,
   ResolutionStatus,
   ScamCategory,
@@ -30,6 +31,8 @@ interface ResolutionWorkspaceProps {
   resolutions: ResolutionCase[];
   analyses?: AnalysisRecord[];
   onResolutionsChanged: () => Promise<void>;
+  pendingComplaintHandoff?: PendingComplaintHandoff | null;
+  onConsumeComplaintHandoff?: () => void;
 }
 
 const STATUS_LABELS: Record<ResolutionStatus, string> = {
@@ -60,6 +63,8 @@ export function ResolutionWorkspace({
   resolutions,
   analyses = [],
   onResolutionsChanged,
+  pendingComplaintHandoff = null,
+  onConsumeComplaintHandoff,
 }: ResolutionWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
   const trustBot = useOptionalTrustBot();
@@ -85,7 +90,7 @@ export function ResolutionWorkspace({
   const [storyById, setStoryById] = useState<Record<string, string>>({});
   const [newStory, setNewStory] = useState('');
   const [category, setCategory] = useState<ScamCategory>('other');
-  const [aiConsent, setAiConsent] = useState(true);
+  const [aiConsent, setAiConsent] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -325,6 +330,45 @@ export function ResolutionWorkspace({
     }
   };
 
+  const handleSaveTrustBotDraft = async () => {
+    if (!pendingComplaintHandoff) return;
+    setErrorMsg(null);
+    setSavedNotice(null);
+    setSaving(true);
+    try {
+      const summaryLine =
+        pendingComplaintHandoff.draft
+          .split('\n')
+          .find((line) => line.startsWith('- Reported Circumstances:'))
+          ?.replace('- Reported Circumstances:', '')
+          .trim() || 'Incident complaint draft transferred from TrustBot for review.';
+      const created = await trustApi.createResolution({
+        analysis_id: pendingComplaintHandoff.analysis_id,
+        reconciliation_id: pendingComplaintHandoff.reconciliation_id,
+        incident_description:
+          summaryLine.length >= 10
+            ? summaryLine
+            : 'Incident complaint draft transferred from TrustBot for user review.',
+        complaint_draft: pendingComplaintHandoff.draft,
+      });
+      setSelectedId(created.id);
+      setServerDraftById((prev) => ({ ...prev, [created.id]: created.complaint_draft }));
+      onConsumeComplaintHandoff?.();
+      await onResolutionsChanged();
+      setSavedNotice(
+        'TrustBot complaint draft saved as a new editable report below. Existing reports were not overwritten.',
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to save the transferred TrustBot complaint draft.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <motion.div
       initial={effectivelyPaused ? false : { opacity: 0, y: 12 }}
@@ -383,6 +427,42 @@ export function ResolutionWorkspace({
           </div>
         )}
       </div>
+
+      {/* TrustBot Non-Destructive Complaint Handoff */}
+      {pendingComplaintHandoff && (
+        <div
+          role="region"
+          aria-label="TrustBot Complaint Draft Handoff"
+          className="space-y-3 rounded-2xl border border-[#00BAF2]/45 bg-[#002970]/45 p-4 text-xs text-[#F7FAFC]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[#00BAF2]">
+              Draft transferred from TrustBot (review before saving — nothing submitted)
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveTrustBotDraft()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-60"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save as New Editable Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => onConsumeComplaintHandoff?.()}
+                className="rounded-xl border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs text-[#CBD5E1] hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/10 bg-[#060D1C]/85 p-3 font-mono text-[11px] leading-relaxed text-[#CBD5E1]">
+            {pendingComplaintHandoff.draft}
+          </pre>
+        </div>
+      )}
 
       {/* Urgent Money-Lost Priority Notice */}
       {moneyLost && (

@@ -16,14 +16,19 @@ import { TRUSTBOT_STATE_LABELS, useTrustBot } from '../../context/trustBotState'
 import { useOptionalProductTour } from '../tour/tourState';
 import { ApiError, trustApi } from '../../lib/api';
 import { useSpeechCapture } from '../../lib/useSpeechCapture';
-import type { NavTab, TrustBotSafetyState } from '../../types/trust';
+import type { NavTab, PendingComplaintHandoff, TrustBotSafetyState } from '../../types/trust';
 import { TrustBotAvatar } from './TrustBotAvatar';
 
 interface TrustBotWidgetProps {
   activeTab: NavTab;
   onNavigate: (tab: NavTab) => void;
   onStartDetailedAnalysis: (prefillText: string) => void;
+  selectedAnalysisId?: string | null;
+  selectedReconciliationId?: string | null;
+  onOpenComplaintInResolution?: (handoff: PendingComplaintHandoff) => void;
 }
+
+const COMPLAINT_DRAFT_MARKER_RE = /(?:COMPLAINT DRAFT|शिकायत ड्राफ्ट|ದೂರು ಡ್ರಾಫ್ಟ್)/i;
 
 const LIGHT_BADGE_CLASS: Record<TrustBotSafetyState, string> = {
   cyan: 'border-[#00BAF2]/35 bg-[#E6F7FD] text-[#002970]',
@@ -46,6 +51,9 @@ const LAUNCHER_STATUS_COLOR: Record<TrustBotSafetyState, string> = {
 export function TrustBotWidget({
   activeTab,
   onNavigate,
+  selectedAnalysisId = null,
+  selectedReconciliationId = null,
+  onOpenComplaintInResolution,
 }: TrustBotWidgetProps) {
   const { effectivelyPaused } = useMotionSettings();
   const productTour = useOptionalProductTour();
@@ -147,7 +155,7 @@ export function TrustBotWidget({
     if (!textOverride) setPromptInput('');
 
     try {
-      const historyPayload = messages.slice(-6).map((m) => ({ role: m.role, content: m.content }));
+      const historyPayload = messages.slice(-8).map((m) => ({ role: m.role, content: m.content }));
       const res = await trustApi.trustBotChat({
         message: clean,
         active_workspace: activeTab,
@@ -156,6 +164,8 @@ export function TrustBotWidget({
         include_session_context: true,
         history: historyPayload,
         latest_url_summary: null,
+        analysis_id: selectedAnalysisId ?? null,
+        reconciliation_id: selectedReconciliationId ?? null,
       });
 
       const assistantMsg = {
@@ -167,6 +177,8 @@ export function TrustBotWidget({
         verification_steps: res.verification_steps,
         uncertainty_note: res.uncertainty_note,
         suggested_workspace: res.suggested_workspace,
+        analysis_id: selectedAnalysisId ?? null,
+        reconciliation_id: selectedReconciliationId ?? null,
         created_at: new Date().toISOString(),
       };
       appendMessages([assistantMsg]);
@@ -378,7 +390,31 @@ export function TrustBotWidget({
                         </span>
                       )}
 
-                      <p className="leading-relaxed">{m.content}</p>
+                      <p className="whitespace-pre-line leading-relaxed">{m.content}</p>
+
+                      {m.role === 'assistant' &&
+                        m.suggested_workspace === 'resolution' &&
+                        COMPLAINT_DRAFT_MARKER_RE.test(m.content) &&
+                        onOpenComplaintInResolution && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenComplaintInResolution({
+                                id: m.id,
+                                draft: m.content,
+                                analysis_id: m.analysis_id ?? null,
+                                reconciliation_id: m.reconciliation_id ?? null,
+                                created_at: m.created_at,
+                              });
+                              setIsOpen(false);
+                              onNavigate('resolution');
+                            }}
+                            className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#002970] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#00348C]"
+                          >
+                            <span>Open in Resolution</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        )}
 
                       {m.verification_steps && m.verification_steps.length > 0 && (
                         <ul className="mt-2 space-y-1 text-[11px] text-[#172B4D]">

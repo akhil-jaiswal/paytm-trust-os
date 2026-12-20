@@ -22,6 +22,8 @@ from app.schemas.trust import (
 )
 from app.services.ai_provider import AIProviderError
 from app.services.data_minimizer import minimize_input_text
+from app.services.incident_context import _derive_recon_assessment_state
+from app.services.reconciliation_engine import to_verdict_label
 from app.services.report_email_service import prepare_fraud_complaint_email
 
 router = APIRouter(prefix="/api/v1/resolutions", tags=["resolutions"])
@@ -265,6 +267,8 @@ async def prepare_report_email(
 
     linked_summary: str | None = None
     firewall_verdict: str | None = None
+    analysis: AnalysisRecord | None = None
+    rec: ReconciliationRecord | None = None
 
     if payload.analysis_id is not None:
         analysis = db.scalar(
@@ -278,7 +282,13 @@ async def prepare_report_email(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "ANALYSIS_NOT_FOUND", "message": "Referenced analysis not found in this session."},
             )
-        linked_summary = f"Session check ({analysis.assessment_state}): {analysis.user_intent_summary}"
+        raw_summary = (
+            str(analysis.extracted_intent.get("summary") or "")
+            if isinstance(analysis.extracted_intent, dict)
+            else ""
+        )
+        min_summary = minimize_input_text(raw_summary, max_excerpt_chars=400).cleaned_text
+        linked_summary = f"Session check ({analysis.assessment_state}): {min_summary or analysis.input_excerpt}"
 
     if payload.reconciliation_id is not None:
         rec = db.scalar(
@@ -295,8 +305,19 @@ async def prepare_report_email(
                     "message": "Referenced reconciliation not found in this session.",
                 },
             )
+        if analysis is not None and rec.analysis_id != analysis.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INCIDENT_LINK_MISMATCH",
+                    "message": "Provided analysis_id and reconciliation_id are not linked in this session.",
+                },
+            )
+        rec_state = _derive_recon_assessment_state(rec)
+        verdict_label = to_verdict_label(rec_state)
         firewall_verdict = (
-            f"{rec.assessment_state} (verdict: {rec.overall_verdict}, mismatch_detected={rec.mismatch_detected})"
+            f"{verdict_label or rec_state} "
+            f"(verdict: {rec.overall_verdict}, mismatch_detected={rec.mismatch_detected})"
         )
 
     settings = get_settings()

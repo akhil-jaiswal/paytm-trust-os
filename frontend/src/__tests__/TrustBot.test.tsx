@@ -141,4 +141,99 @@ describe('TrustBot Light UI & Conversational Flow', () => {
     statusSpy.mockRestore();
     chatSpy.mockRestore();
   });
+
+  it('forwards 8-turn history, selected incident IDs, and hands off complaint draft to Resolution without extra AI call', async () => {
+    const statusSpy = vi.spyOn(trustApi, 'getTrustBotStatus').mockResolvedValue({
+      ai_configured: true,
+      ai_provider: 'gemini',
+      ai_model: 'gemini-3.5-flash-lite',
+      reputation_configured: false,
+      reputation_provider: 'unconfigured',
+      workspace_code: 'DEMO-TB02',
+    });
+
+    const draftText =
+      'EDITABLE COMPLAINT DRAFT (FOR USER REVIEW — NOT AUTOMATICALLY SUBMITTED):\n- Amount: ₹18,000';
+    const chatSpy = vi.spyOn(trustApi, 'trustBotChat').mockResolvedValue({
+      reply: draftText,
+      safety_state: 'red',
+      status_label: 'Hold — risk detected',
+      suggested_workspace: 'resolution',
+      verification_steps: ['Dial 1930'],
+      uncertainty_note: 'Draft only.',
+      ai_provider: 'gemini',
+      ai_model: 'gemini-3.5-flash-lite',
+      ai_latency_ms: 95,
+    });
+
+    const onOpenComplaint = vi.fn();
+    const onNavigate = vi.fn();
+
+    function SeededHarness() {
+      const bot = useTrustBot();
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              bot.appendMessages(
+                Array.from({ length: 10 }, (_, idx) => ({
+                  id: `seed-${idx}`,
+                  role: idx % 2 === 0 ? 'user' : 'assistant',
+                  content: `Turn ${idx}`,
+                  created_at: new Date().toISOString(),
+                })),
+              )
+            }
+          >
+            Seed History
+          </button>
+          <TrustBotWidget
+            activeTab="intent-firewall"
+            selectedAnalysisId="an-99"
+            selectedReconciliationId="rc-99"
+            onNavigate={onNavigate}
+            onStartDetailedAnalysis={vi.fn()}
+            onOpenComplaintInResolution={onOpenComplaint}
+          />
+        </div>
+      );
+    }
+
+    render(
+      <MotionSettingsProvider>
+        <TrustBotProvider>
+          <SeededHarness />
+        </TrustBotProvider>
+      </MotionSettingsProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Seed History' }));
+    await user.click(screen.getByRole('button', { name: /Toggle TrustBot AI Financial Guardian/i }));
+    await user.click(screen.getByLabelText(/Allow TrustBot to review questions with AI/i));
+    await user.type(screen.getByPlaceholderText('Ask TrustBot...'), 'Generate a complaint');
+    await user.click(screen.getByRole('button', { name: /Send message to TrustBot/i }));
+
+    expect(chatSpy).toHaveBeenCalledTimes(1);
+    const callArg = chatSpy.mock.calls[0][0];
+    expect(callArg.history).toHaveLength(8);
+    expect(callArg.analysis_id).toBe('an-99');
+    expect(callArg.reconciliation_id).toBe('rc-99');
+
+    const openBtn = await screen.findByRole('button', { name: /Open in Resolution/i });
+    await user.click(openBtn);
+    expect(onOpenComplaint).toHaveBeenCalledWith(
+      expect.objectContaining({
+        draft: draftText,
+        analysis_id: 'an-99',
+        reconciliation_id: 'rc-99',
+      }),
+    );
+    expect(onNavigate).toHaveBeenCalledWith('resolution');
+    expect(chatSpy).toHaveBeenCalledTimes(1); // no duplicate Gemini request!
+
+    statusSpy.mockRestore();
+    chatSpy.mockRestore();
+  });
 });

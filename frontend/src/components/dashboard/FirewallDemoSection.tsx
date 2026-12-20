@@ -6,7 +6,7 @@ import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { useViewportReplay } from '../../hooks/useViewportReplay';
 import { useOptionalProductTour } from '../tour/tourState';
 import { trustApi } from '../../lib/api';
-import type { NavTab, ReconciliationRecord } from '../../types/trust';
+import { formatProposedFlowLabel, type NavTab, type ReconciliationRecord } from '../../types/trust';
 
 export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
   const { ref, inView, visitKey } = useViewportReplay<HTMLElement>(0.16);
@@ -226,8 +226,8 @@ export function FirewallDemoSection({ onNavigate }: { onNavigate: (tab: NavTab) 
                 }`}
               >
                 <dt className="text-[#9FB0C7]">Simulated Flow</dt>
-                <dd className="font-semibold uppercase text-[#F7FAFC]">
-                  {selectedPreset.payload.proposed_flow_type.replace(/_/g, ' ')}
+                <dd className="font-semibold text-[#F7FAFC]">
+                  {formatProposedFlowLabel(selectedPreset.payload.proposed_flow_type)}
                 </dd>
               </div>
               <div
