@@ -1,17 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --trust-navy-950: #070B14;
-  --trust-navy-900: #0C1322;
-  --trust-navy-800: #131D33;
-  --trust-charcoal-900: #0F141F;
+  --trust-navy-950: #060D1C;
+  --trust-navy-900: #0B152A;
+  --trust-navy-800: #11203D;
   --trust-paytm-deep: #002970;
   --trust-paytm-cyan: #00BAF2;
   --trust-paytm-electric: #079FF2;
-  --trust-ice-white: #F1F5F9;
-  --trust-slate-muted: #94A3B8;
-  --trust-glass-surface: rgba(11, 18, 32, 0.76);
-  --trust-glass-border: rgba(148, 163, 184, 0.14);
+  --trust-ice-white: #F7FAFC;
+  --trust-slate-muted: #9FB0C7;
+  --trust-glass-surface: rgba(10, 20, 40, 0.72);
+  --trust-glass-border: rgba(247, 250, 252, 0.11);
   --trust-risk-amber: #F59E0B;
   --trust-risk-red: #EF4444;
   --trust-safe-emerald: #10B981;
@@ -22,78 +21,69 @@
   body {
     background-color: var(--trust-navy-950);
     color: var(--trust-ice-white);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    letter-spacing: -0.006em;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     overflow-x: hidden;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    letter-spacing: -0.02em;
   }
 }
 
 .trust-glass-nav {
-  background: rgba(11, 18, 32, 0.82);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(180deg, rgba(14, 26, 52, 0.86) 0%, rgba(8, 16, 34, 0.82) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(247, 250, 252, 0.1);
   box-shadow:
-    0 12px 32px rgba(2, 6, 18, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 18px 46px rgba(2, 6, 18, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .trust-glass-strip {
-  background: rgba(12, 19, 34, 0.74);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(180deg, rgba(13, 24, 48, 0.72) 0%, rgba(8, 16, 34, 0.68) 100%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(247, 250, 252, 0.11);
   box-shadow:
-    0 16px 40px rgba(2, 6, 18, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 24px 60px rgba(2, 6, 18, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .trust-glass-card {
-  background: rgba(12, 19, 34, 0.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(180deg, rgba(13, 25, 50, 0.82) 0%, rgba(7, 15, 32, 0.88) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(247, 250, 252, 0.1);
   box-shadow:
-    0 14px 36px rgba(2, 6, 18, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    0 18px 44px rgba(2, 6, 18, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .trust-cyan-glow {
-  text-shadow: 0 0 24px rgba(0, 186, 242, 0.22);
+  text-shadow: 0 0 38px rgba(0, 186, 242, 0.38);
 }
 
 @keyframes trustCyanSweep {
   0%,
   100% {
     background-position: 0% 50%;
+    filter: drop-shadow(0 0 18px rgba(0, 186, 242, 0.32));
   }
   50% {
     background-position: 100% 50%;
+    filter: drop-shadow(0 0 30px rgba(0, 186, 242, 0.56));
   }
 }
 
 .trust-cyan-illuminate {
-  color: #38BDF8;
+  color: #00BAF2;
 }
 
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .trust-cyan-illuminate {
-    background: linear-gradient(110deg, #00BAF2 20%, #7DD3FC 50%, #0EA5E9 85%);
+    background: linear-gradient(110deg, #00BAF2 15%, #7CE4FF 48%, #079FF2 85%);
     background-size: 200% 200%;
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: trustCyanSweep 8s ease-in-out infinite;
+    animation: trustCyanSweep 6.5s ease-in-out infinite;
   }
 }
 

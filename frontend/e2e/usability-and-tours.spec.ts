@@ -142,6 +142,7 @@ test.describe('Paytm Trust OS — Final Targeted Polish Smoke Verification', () 
       page.getByText("Let's compare what you expect with what the payment would do."),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Not Now' }).click();
+    await page.getByRole('button', { name: /Pay-to-Receive QR \/ Link/i }).click();
     await page.getByRole('button', { name: /^Compare Payment Details$/i }).click();
     await expect(page.getByText(/You could lose ₹2,500 instead of receiving it\./i)).toBeVisible();
 

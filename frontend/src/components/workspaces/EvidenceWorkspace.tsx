@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   FileText,
   Loader2,
@@ -135,6 +137,7 @@ export function EvidenceWorkspace({
     analyses[0] ?? null,
   );
   const current = selectedAnalysis ?? fallbackSelected ?? analyses[0] ?? null;
+  const [showTechExplanation, setShowTechExplanation] = useState(false);
 
   const [confirmedDirection, setConfirmedDirection] = useState<IntendedDirection>(
     current?.user_confirmed_details?.confirmed_direction ??
@@ -358,6 +361,18 @@ export function EvidenceWorkspace({
                     What we noticed ({buildPlainWarningReasons(current).length}{' '}
                     {buildPlainWarningReasons(current).length === 1 ? 'point' : 'points'})
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowTechExplanation((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+                  >
+                    <span>{showTechExplanation ? 'Hide technical summary' : 'Technical details'}</span>
+                    {showTechExplanation ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 </div>
                 <ul className="mt-2 space-y-1 text-[#CBD5E1]">
                   {buildPlainWarningReasons(current).map((r, i) => (
@@ -367,6 +382,16 @@ export function EvidenceWorkspace({
                     </li>
                   ))}
                 </ul>
+                {showTechExplanation && (
+                  <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-[#9FB0C7]">
+                    <p>
+                      AI Model: <span className="text-[#F7FAFC]">{current.ai_model}</span> • State:{' '}
+                      <span className="text-[#F7FAFC]">{current.assessment_state}</span> • Latency:{' '}
+                      <span className="text-[#F7FAFC]">{current.ai_latency_ms} ms</span>
+                    </p>
+                    <p className="mt-1 text-[#CBD5E1]">{current.extracted_intent.summary}</p>
+                  </div>
+                )}
               </div>
 
               <div data-tour="evidence-graph">
@@ -441,8 +466,8 @@ export function EvidenceWorkspace({
                         onChange={(e) => setConfirmedDirection(e.target.value as IntendedDirection)}
                         className="mt-1 w-full rounded-lg border border-white/12 bg-[#0B152A] px-2.5 py-2 text-xs text-[#F7FAFC]"
                       >
-                        <option value="incoming">Money received (Incoming)</option>
-                        <option value="outgoing">Money sent (Outgoing)</option>
+                        <option value="incoming">Incoming</option>
+                        <option value="outgoing">Outgoing</option>
                         <option value="none">None</option>
                         <option value="unknown">Unknown</option>
                       </select>
@@ -451,8 +476,6 @@ export function EvidenceWorkspace({
                       Confirmed Amount (INR)
                       <input
                         type="number"
-                        min="0.01"
-                        step="any"
                         value={confirmedAmount}
                         onChange={(e) => setConfirmedAmount(e.target.value)}
                         className="mt-1 w-full rounded-lg border border-white/12 bg-[#0B152A] px-2.5 py-2 text-xs text-[#F7FAFC]"

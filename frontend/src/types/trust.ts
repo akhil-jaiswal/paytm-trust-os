@@ -79,9 +79,7 @@ export interface ExtractedFinancialIntent {
   confidence_score?: number;
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
-  potential_risks?: string[];
   verification_guidance: string[];
-  final_recommendation?: string | null;
   summary: string;
 }
 
