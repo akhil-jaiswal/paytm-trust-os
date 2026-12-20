@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  ClipboardList,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
@@ -9,6 +12,7 @@ import {
   MicOff,
   PhoneCall,
   Plus,
+  RefreshCw,
   Save,
   ShieldAlert,
   Sparkles,
@@ -28,6 +32,7 @@ import { useSpeechCapture } from '../../lib/useSpeechCapture';
 import type {
   AnalysisRecord,
   PendingComplaintHandoff,
+  ReportEmailPrepareResponse,
   ResolutionCase,
   ResolutionStatus,
   ScamCategory,
@@ -141,8 +146,11 @@ export function ResolutionWorkspace({
   const [statusEdits, setStatusEdits] = useState<Record<string, ResolutionStatus>>({});
   const [serverDraftById, setServerDraftById] = useState<Record<string, string>>({});
   const [guidanceById, setGuidanceById] = useState<Record<string, string>>({});
+  const [emailMetaById, setEmailMetaById] = useState<Record<string, ReportEmailPrepareResponse>>({});
+  const [additionalContextById, setAdditionalContextById] = useState<Record<string, string>>({});
   const [recipientEmailById, setRecipientEmailById] = useState<Record<string, string>>({});
   const [senderNameById, setSenderNameById] = useState<Record<string, string>>({});
+  const [copiedTarget, setCopiedTarget] = useState<'email' | 'subject' | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -160,6 +168,8 @@ export function ResolutionWorkspace({
   const parsedEmail = parseEmailDraftParts(activeDraft);
   const activeRecipientEmail = current ? (recipientEmailById[current.id] ?? '') : '';
   const activeSenderName = current ? (senderNameById[current.id] ?? '') : '';
+  const activeEmailMeta = current ? (emailMetaById[current.id] ?? null) : null;
+  const activeAdditionalContext = current ? (additionalContextById[current.id] ?? '') : '';
   const activeStatus = current ? (statusEdits[current.id] ?? current.status) : 'open';
   const statusHasUnsavedChanges = current ? activeStatus !== current.status : false;
 
@@ -257,24 +267,13 @@ export function ResolutionWorkspace({
       order.push({ key, elementId });
     };
 
-    if (sourceMode === 'manual') {
-      if (!manualTx.amount_inr.trim()) {
-        addError('amount_inr', 'res-manual-amount', 'Amount is required.');
-      } else if (parsePositiveAmount(manualTx.amount_inr) === null) {
+    if (sourceMode === 'manual' && manualTx.amount_inr.trim()) {
+      if (parsePositiveAmount(manualTx.amount_inr) === null) {
         addError(
           'amount_inr',
           'res-manual-amount',
-          'Enter a valid positive amount greater than ₹0.',
+          'Enter a valid positive amount greater than ₹0 (no negative values or symbols).',
         );
-      }
-      if (!manualTx.transaction_date.trim()) {
-        addError('transaction_date', 'res-manual-date', 'Date of incident is required.');
-      }
-      if (!manualTx.payment_app.trim()) {
-        addError('payment_app', 'res-manual-app', 'Payment application name is required.');
-      }
-      if (!manualTx.recipient_details.trim()) {
-        addError('recipient_details', 'res-manual-recipient', 'Recipient name or UPI ID is required.');
       }
     }
 
@@ -317,7 +316,7 @@ export function ResolutionWorkspace({
     return created;
   };
 
-  const handleGenerateEmail = async () => {
+  const handleGenerateEmail = async (overrideExtraContext?: string) => {
     setErrorMsg(null);
     setSavedNotice(null);
 
@@ -325,6 +324,7 @@ export function ResolutionWorkspace({
       return;
     }
     const storyText = activeStory.trim();
+    const extraCtx = (overrideExtraContext ?? activeAdditionalContext).trim();
 
     setGenerating(true);
     try {
@@ -361,6 +361,8 @@ export function ResolutionWorkspace({
           chosenAnalysis?.extracted_intent.stated_counterparty ||
           chosenAnalysis?.extracted_intent.stated_upi_id ||
           null,
+        sender_name: activeSenderName.trim() || null,
+        additional_context: extraCtx || null,
         consent_ai: aiConsent,
       });
 
@@ -368,6 +370,7 @@ export function ResolutionWorkspace({
       const targetCase = await ensureCaseCreated(storyText);
       setDraftEdits((prev) => ({ ...prev, [targetCase.id]: formattedEmail }));
       setGuidanceById((prev) => ({ ...prev, [targetCase.id]: res.official_recipient_guidance }));
+      setEmailMetaById((prev) => ({ ...prev, [targetCase.id]: res }));
 
       const updated = await trustApi.updateResolution(targetCase.id, {
         incident_description: storyText,
@@ -376,7 +379,7 @@ export function ResolutionWorkspace({
       });
       setServerDraftById((prev) => ({ ...prev, [targetCase.id]: updated.complaint_draft }));
       await onResolutionsChanged();
-      setSavedNotice('Complaint email prepared below. Review and edit any details before sending.');
+      setSavedNotice('Professional email and missing-information checklist ready below.');
     } catch (err) {
       setErrorMsg(
         err instanceof ApiError
@@ -462,6 +465,21 @@ export function ResolutionWorkspace({
       setSavedNotice(`Saved case status: ${STATUS_LABELS[updated.status]}.`);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCopyText = async (target: 'email' | 'subject') => {
+    const value =
+      target === 'subject'
+        ? parsedEmail.subject.trim()
+        : activeDraft.trim();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedTarget(target);
+      window.setTimeout(() => setCopiedTarget(null), 2200);
+    } catch {
+      setErrorMsg('Clipboard unavailable — please select and copy the text manually.');
     }
   };
 
@@ -718,7 +736,7 @@ export function ResolutionWorkspace({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="text-xs text-[#CBD5E1]">
               <label htmlFor="res-manual-amount" className="block font-medium">
-                Amount Involved (INR) <span className="text-red-400">*</span>
+                Amount Involved (INR) <span className="text-[#94A3B8]">(Optional)</span>
               </label>
               <input
                 id="res-manual-amount"
@@ -747,7 +765,7 @@ export function ResolutionWorkspace({
 
             <div className="text-xs text-[#CBD5E1]">
               <label htmlFor="res-manual-direction" className="block font-medium">
-                Transaction Direction <span className="text-red-400">*</span>
+                Transaction Direction <span className="text-[#94A3B8]">(Optional)</span>
               </label>
               <select
                 id="res-manual-direction"
@@ -768,7 +786,7 @@ export function ResolutionWorkspace({
 
             <div className="text-xs text-[#CBD5E1]">
               <label htmlFor="res-manual-date" className="block font-medium">
-                Date of Incident <span className="text-red-400">*</span>
+                Date of Incident <span className="text-[#94A3B8]">(Optional)</span>
               </label>
               <input
                 id="res-manual-date"
@@ -779,18 +797,8 @@ export function ResolutionWorkspace({
                   setManualTx((p) => ({ ...p, transaction_date: e.target.value }));
                   clearFieldError('transaction_date');
                 }}
-                aria-invalid={Boolean(fieldErrors.transaction_date)}
-                className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
-                  fieldErrors.transaction_date
-                    ? 'border-red-500/75 focus:border-red-400'
-                    : 'border-white/12 focus:border-[#00BAF2]'
-                }`}
+                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:border-[#00BAF2] focus:outline-none"
               />
-              {fieldErrors.transaction_date && (
-                <p className="mt-1 text-[11px] text-red-400" role="alert">
-                  {fieldErrors.transaction_date}
-                </p>
-              )}
             </div>
 
             <div className="text-xs text-[#CBD5E1]">
@@ -810,7 +818,7 @@ export function ResolutionWorkspace({
 
             <div className="text-xs text-[#CBD5E1]">
               <label htmlFor="res-manual-app" className="block font-medium">
-                Payment Application <span className="text-red-400">*</span>
+                Payment Application <span className="text-[#94A3B8]">(Optional)</span>
               </label>
               <input
                 id="res-manual-app"
@@ -822,23 +830,13 @@ export function ResolutionWorkspace({
                   clearFieldError('payment_app');
                 }}
                 placeholder="e.g. Paytm"
-                aria-invalid={Boolean(fieldErrors.payment_app)}
-                className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:outline-none ${
-                  fieldErrors.payment_app
-                    ? 'border-red-500/75 focus:border-red-400'
-                    : 'border-white/12 focus:border-[#00BAF2]'
-                }`}
+                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
               />
-              {fieldErrors.payment_app && (
-                <p className="mt-1 text-[11px] text-red-400" role="alert">
-                  {fieldErrors.payment_app}
-                </p>
-              )}
             </div>
 
             <div className="text-xs text-[#CBD5E1]">
               <label htmlFor="res-manual-recipient" className="block font-medium">
-                Counterparty / Recipient <span className="text-red-400">*</span>
+                Counterparty / Recipient <span className="text-[#94A3B8]">(Optional)</span>
               </label>
               <input
                 id="res-manual-recipient"
@@ -850,18 +848,8 @@ export function ResolutionWorkspace({
                   clearFieldError('recipient_details');
                 }}
                 placeholder="Recipient name or UPI ID"
-                aria-invalid={Boolean(fieldErrors.recipient_details)}
-                className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:outline-none ${
-                  fieldErrors.recipient_details
-                    ? 'border-red-500/75 focus:border-red-400'
-                    : 'border-white/12 focus:border-[#00BAF2]'
-                }`}
+                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
               />
-              {fieldErrors.recipient_details && (
-                <p className="mt-1 text-[11px] text-red-400" role="alert">
-                  {fieldErrors.recipient_details}
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -982,7 +970,7 @@ export function ResolutionWorkspace({
           <button
             type="button"
             disabled={generating}
-            onClick={handleGenerateEmail}
+            onClick={() => void handleGenerateEmail()}
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-5 py-2 text-xs font-semibold text-[#F7FAFC] hover:brightness-110 disabled:opacity-60"
           >
             {generating ? (
@@ -1024,166 +1012,348 @@ export function ResolutionWorkspace({
         </div>
 
         {current ? (
-          <div className="space-y-4">
-            {/* Email Metadata Fields */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="text-xs text-[#CBD5E1] sm:col-span-2">
-                <label htmlFor="email-subject-input" className="block font-medium">
-                  Email Subject
-                </label>
-                <input
-                  id="email-subject-input"
-                  type="text"
-                  value={parsedEmail.subject}
-                  onChange={(e) =>
-                    updateEmailSubjectAndBody(current.id, e.target.value, parsedEmail.body)
-                  }
-                  placeholder="Formal Complaint: Suspicious Payment Activity"
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs font-medium text-[#F7FAFC] focus:border-[#00BAF2] focus:outline-none"
-                />
-              </div>
-
-              <div className="text-xs text-[#CBD5E1]">
-                <label htmlFor="email-recipient-input" className="block font-medium">
-                  Recipient / Official Support Email{' '}
-                  <span className="text-[#94A3B8]">(Optional — verified addresses only)</span>
-                </label>
-                <input
-                  id="email-recipient-input"
-                  type="email"
-                  value={activeRecipientEmail}
-                  onChange={(e) =>
-                    setRecipientEmailById((prev) => ({
-                      ...prev,
-                      [current.id]: e.target.value,
-                    }))
-                  }
-                  placeholder="Leave blank if unverified (enter in Gmail)"
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
-                />
-              </div>
-
-              <div className="text-xs text-[#CBD5E1]">
-                <label htmlFor="email-sender-input" className="block font-medium">
-                  Sender Name <span className="text-[#94A3B8]">(Optional)</span>
-                </label>
-                <input
-                  id="email-sender-input"
-                  type="text"
-                  value={activeSenderName}
-                  onChange={(e) => {
-                    const nextName = e.target.value;
-                    setSenderNameById((prev) => ({
-                      ...prev,
-                      [current.id]: nextName,
-                    }));
-                  }}
-                  placeholder="Your full name"
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Structured Incident Summary */}
-            <div className="rounded-xl border border-white/10 bg-[#060D1C]/70 p-4 text-xs">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#00BAF2]">
-                Incident Details Summary
-              </p>
-              <dl className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {manualTx.transaction_date && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Date of Incident</dt>
-                    <dd className="font-medium text-[#F1F5F9]">{manualTx.transaction_date}</dd>
-                  </div>
-                )}
-                {manualTx.transaction_reference.trim() && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Transaction ID / UTR Number</dt>
-                    <dd className="font-mono font-medium text-[#F1F5F9]">
-                      {manualTx.transaction_reference.trim()}
-                    </dd>
-                  </div>
-                )}
-                {manualTx.payment_app.trim() && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Payment Application</dt>
-                    <dd className="font-medium text-[#F1F5F9]">{manualTx.payment_app.trim()}</dd>
-                  </div>
-                )}
-                {formatInrAmount(manualTx.amount_inr) && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Amount Involved</dt>
-                    <dd className="font-semibold tabular-nums text-[#F1F5F9]">
-                      {formatInrAmount(manualTx.amount_inr)} ({formatDirectionLabel(manualTx.direction)})
-                    </dd>
-                  </div>
-                )}
-                {manualTx.recipient_details.trim() && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Counterparty / Recipient</dt>
-                    <dd className="font-medium text-[#F1F5F9]">{manualTx.recipient_details.trim()}</dd>
-                  </div>
-                )}
-                {activeSenderName.trim() && (
-                  <div>
-                    <dt className="text-[11px] text-[#94A3B8]">Sender Name</dt>
-                    <dd className="font-medium text-[#F1F5F9]">{activeSenderName.trim()}</dd>
-                  </div>
-                )}
-              </dl>
-              <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
+          <div className="space-y-5">
+            {/* SECTION 1: PROFESSIONAL EMAIL */}
+            <div className="space-y-4 rounded-xl border border-white/12 bg-[#070B14]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                 <div>
-                  <span className="text-[11px] text-[#94A3B8]">Description of Suspicious Activity: </span>
-                  <span className="text-[#E2E8F0]">{current.incident_description}</span>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#00BAF2]">
+                    Section 1 · Professional Email
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#94A3B8]">
+                    Review, edit, copy, or open in Gmail. Generating an email does not submit an
+                    official complaint automatically.
+                  </p>
                 </div>
-                <div>
-                  <span className="text-[11px] text-[#94A3B8]">Action Requested: </span>
-                  <span className="text-[#E2E8F0]">{ACTION_REQUESTED_TEXT}</span>
+                {activeEmailMeta?.incident_type && (
+                  <span className="rounded-full border border-[#00BAF2]/35 bg-[#002970]/60 px-2.5 py-0.5 text-[11px] font-medium text-[#BAE6FD]">
+                    {activeEmailMeta.incident_type}
+                  </span>
+                )}
+              </div>
+
+              {activeEmailMeta?.recommended_recipient && (
+                <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-xs text-[#CBD5E1]">
+                  <span className="font-medium text-[#94A3B8]">Recommended Authority / Department: </span>
+                  <span className="font-semibold text-[#F1F5F9]">
+                    {activeEmailMeta.recommended_recipient}
+                  </span>
+                </div>
+              )}
+
+              {/* Email Metadata Fields */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="text-xs text-[#CBD5E1] sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="email-subject-input" className="block font-medium">
+                      Email Subject
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText('subject')}
+                      disabled={!parsedEmail.subject.trim()}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/[0.03] px-2 py-0.5 text-[11px] text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F8FAFC] disabled:opacity-45"
+                    >
+                      {copiedTarget === 'subject' ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          <span>Subject Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Copy Subject</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <input
+                    id="email-subject-input"
+                    type="text"
+                    value={parsedEmail.subject}
+                    onChange={(e) =>
+                      updateEmailSubjectAndBody(current.id, e.target.value, parsedEmail.body)
+                    }
+                    placeholder="Urgent Complaint Regarding Financial Cyber Fraud – Request for Investigation"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs font-medium text-[#F7FAFC] focus:border-[#00BAF2] focus:outline-none"
+                  />
+                </div>
+
+                <div className="text-xs text-[#CBD5E1]">
+                  <label htmlFor="email-recipient-input" className="block font-medium">
+                    Recipient / Official Support Email{' '}
+                    <span className="text-[#94A3B8]">(Optional — verified addresses only)</span>
+                  </label>
+                  <input
+                    id="email-recipient-input"
+                    type="email"
+                    value={activeRecipientEmail}
+                    onChange={(e) =>
+                      setRecipientEmailById((prev) => ({
+                        ...prev,
+                        [current.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="Leave blank if unverified (enter in Gmail)"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
+                  />
+                </div>
+
+                <div className="text-xs text-[#CBD5E1]">
+                  <label htmlFor="email-sender-input" className="block font-medium">
+                    Sender Name <span className="text-[#94A3B8]">(Optional)</span>
+                  </label>
+                  <input
+                    id="email-sender-input"
+                    type="text"
+                    value={activeSenderName}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setSenderNameById((prev) => ({
+                        ...prev,
+                        [current.id]: nextName,
+                      }));
+                    }}
+                    placeholder="Your full legal name"
+                    className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C]/90 px-3.5 py-2.5 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
+                  />
                 </div>
               </div>
+
+              {/* Structured Incident Summary (only populated fields) */}
+              {(manualTx.transaction_date ||
+                manualTx.transaction_reference.trim() ||
+                manualTx.payment_app.trim() ||
+                formatInrAmount(manualTx.amount_inr) ||
+                manualTx.recipient_details.trim() ||
+                activeSenderName.trim()) && (
+                <div className="rounded-xl border border-white/10 bg-[#060D1C]/70 p-3.5 text-xs">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                    Provided Transaction Summary
+                  </p>
+                  <dl className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {manualTx.transaction_date && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Date of Incident</dt>
+                        <dd className="font-medium text-[#F1F5F9]">{manualTx.transaction_date}</dd>
+                      </div>
+                    )}
+                    {manualTx.transaction_reference.trim() && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Transaction ID / UTR Number</dt>
+                        <dd className="font-mono font-medium text-[#F1F5F9]">
+                          {manualTx.transaction_reference.trim()}
+                        </dd>
+                      </div>
+                    )}
+                    {manualTx.payment_app.trim() && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Payment Application</dt>
+                        <dd className="font-medium text-[#F1F5F9]">{manualTx.payment_app.trim()}</dd>
+                      </div>
+                    )}
+                    {formatInrAmount(manualTx.amount_inr) && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Amount Involved</dt>
+                        <dd className="font-semibold tabular-nums text-[#F1F5F9]">
+                          {formatInrAmount(manualTx.amount_inr)} ({formatDirectionLabel(manualTx.direction)})
+                        </dd>
+                      </div>
+                    )}
+                    {manualTx.recipient_details.trim() && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Counterparty / Recipient</dt>
+                        <dd className="font-medium text-[#F1F5F9]">{manualTx.recipient_details.trim()}</dd>
+                      </div>
+                    )}
+                    {activeSenderName.trim() && (
+                      <div>
+                        <dt className="text-[11px] text-[#94A3B8]">Sender Name</dt>
+                        <dd className="font-medium text-[#F1F5F9]">{activeSenderName.trim()}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              )}
+
+              {/* Editable Email Body */}
+              <label className="block text-xs font-medium text-[#CBD5E1]">
+                Complete Email Body (Editable — placeholders marked with XXXXXX or [TO BE PROVIDED])
+                <textarea
+                  id="email-body-input"
+                  rows={14}
+                  value={parsedEmail.body}
+                  onChange={(e) =>
+                    updateEmailSubjectAndBody(current.id, parsedEmail.subject, e.target.value)
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060D1C]/85 p-3.5 text-[13px] leading-relaxed text-[#F1F5F9] focus:border-[#00BAF2] focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenGmail}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-4 py-1.5 text-xs font-semibold text-[#F7FAFC] transition hover:brightness-110"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Open Gmail</span>
+                  <ExternalLink className="h-3 w-3 opacity-85" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyText('email')}
+                  disabled={!activeDraft.trim()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45 disabled:opacity-50"
+                >
+                  {copiedTarget === 'email' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Email Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy Email</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={generating || !aiConsent}
+                  onClick={() => void handleGenerateEmail()}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
+                  <span>Regenerate Email</span>
+                </button>
+                <a
+                  href={trustApi.getResolutionExportUrl(current.id)}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download Report</span>
+                </a>
+                <button
+                  type="button"
+                  disabled={saving || activeDraft.trim().length < 10}
+                  onClick={handleSaveDraftAndReview}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#002970] px-3.5 py-1.5 text-xs font-semibold text-[#F7FAFC] hover:bg-[#00348C] disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>Save Draft</span>
+                </button>
+              </div>
             </div>
 
-            {/* Editable Email Body */}
-            <label className="block text-xs font-medium text-[#CBD5E1]">
-              Email Body (Editable before opening Gmail)
-              <textarea
-                id="email-body-input"
-                rows={11}
-                value={parsedEmail.body}
-                onChange={(e) =>
-                  updateEmailSubjectAndBody(current.id, parsedEmail.subject, e.target.value)
-                }
-                className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#060D1C]/85 p-3.5 text-[13px] leading-relaxed text-[#F1F5F9] focus:border-[#00BAF2] focus:outline-none"
-              />
-            </label>
+            {/* SECTION 2: INFORMATION REQUIRED / MISSING DETAILS */}
+            {activeEmailMeta &&
+              (activeEmailMeta.information_checklist?.length ||
+                activeEmailMeta.missing_information?.length > 0) && (
+                <div className="space-y-3 rounded-xl border border-amber-400/25 bg-[#070B14]/70 p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <ClipboardList className="h-4 w-4 text-amber-300" />
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                        Section 2 · Information Required / Missing Details
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-[#94A3B8]">
+                      Never share OTPs, UPI PINs, passwords, or CVVs
+                    </span>
+                  </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleOpenGmail}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-4 py-2 text-xs font-semibold text-[#F7FAFC] transition hover:brightness-110"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                <span>Open Gmail</span>
-                <ExternalLink className="h-3 w-3 opacity-85" />
-              </button>
-              <a
-                href={trustApi.getResolutionExportUrl(current.id)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download Report
-              </a>
-              <button
-                type="button"
-                disabled={saving || activeDraft.trim().length < 10}
-                onClick={handleSaveDraftAndReview}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#002970] px-3.5 py-2 text-xs font-semibold text-[#F7FAFC] hover:bg-[#00348C] disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" />
-                Save Draft
-              </button>
-            </div>
+                  {activeEmailMeta.information_checklist &&
+                  activeEmailMeta.information_checklist.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {activeEmailMeta.information_checklist.map((cat) => (
+                        <div
+                          key={cat.category}
+                          className="space-y-2 rounded-xl border border-white/10 bg-[#060D1C]/70 p-3"
+                        >
+                          <p className="font-semibold text-[#F1F5F9]">{cat.category}</p>
+                          {cat.provided.length > 0 && (
+                            <div className="space-y-1">
+                              <span className="inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
+                                Provided
+                              </span>
+                              <ul className="list-disc space-y-0.5 pl-4 text-[#CBD5E1]">
+                                {cat.provided.map((item, idx) => (
+                                  <li key={idx}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {cat.missing.length > 0 && (
+                            <div className="space-y-1">
+                              <span className="inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                                Missing
+                              </span>
+                              <ul className="list-disc space-y-0.5 pl-4 text-amber-100">
+                                {cat.missing.map((item, idx) => (
+                                  <li key={idx}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {cat.optional_or_na.length > 0 && (
+                            <div className="space-y-1">
+                              <span className="inline-block rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#94A3B8]">
+                                Optional / Not Applicable
+                              </span>
+                              <ul className="list-disc space-y-0.5 pl-4 text-[#94A3B8]">
+                                {cat.optional_or_na.map((item, idx) => (
+                                  <li key={idx}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul className="list-disc space-y-1 pl-4 text-amber-100">
+                      {activeEmailMeta.missing_information.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* Add missing details & regenerate */}
+                  <div className="space-y-2 border-t border-white/10 pt-3">
+                    <label
+                      htmlFor="additional-context-input"
+                      className="block text-[11px] font-medium text-[#CBD5E1]"
+                    >
+                      Provide any missing details below and click Regenerate Email to fill placeholders
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        id="additional-context-input"
+                        type="text"
+                        value={activeAdditionalContext}
+                        onChange={(e) =>
+                          setAdditionalContextById((prev) => ({
+                            ...prev,
+                            [current.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="e.g. Name: Meera Sharma, Age: 52, City: Pune, Maharashtra, UTR: 4123..., Bank: HDFC"
+                        className="flex-1 rounded-xl border border-white/12 bg-[#060D1C]/90 px-3 py-2 text-xs text-[#F7FAFC] placeholder:text-[#64748B] focus:border-[#00BAF2] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={generating || !aiConsent}
+                        onClick={() => void handleGenerateEmail(activeAdditionalContext)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#002970] px-4 py-2 text-xs font-semibold text-[#F7FAFC] hover:bg-[#00348C] disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
+                        <span>Update &amp; Regenerate</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
           </div>
         ) : (
           <p className="text-xs text-[#9FB0C7]">
@@ -1191,33 +1361,44 @@ export function ResolutionWorkspace({
           </p>
         )}
 
-        {/* Clear Official Reporting Guidance */}
+        {/* SECTION 3: IMPORTANT NEXT STEPS */}
         <div
           data-tour="resolution-stage-5"
           className="space-y-2.5 rounded-xl border border-white/12 bg-[#060D1C]/80 p-4 text-xs text-[#CBD5E1]"
         >
-          <p className="font-semibold text-[#F7FAFC]">How to report officially</p>
-          <ol className="list-decimal space-y-1.5 pl-4 leading-relaxed">
-            <li>
-              Call the national cyber fraud helpline at{' '}
-              <strong className="text-[#F7FAFC]">1930</strong>.
-            </li>
-            <li>Contact the bank using its official fraud-reporting channel.</li>
-            <li>
-              Report the affected transaction through the official Paytm app&apos;s support or
-              dispute workflow.
-            </li>
-            <li>
-              Register a complaint at{' '}
-              <strong className="text-[#F7FAFC]">https://cybercrime.gov.in/</strong>.
-            </li>
-            <li>Preserve transaction receipts, complaint references and relevant evidence.</li>
-          </ol>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#00BAF2]">
+            Section 3 · Important Next Steps
+          </p>
+          {activeEmailMeta?.important_next_steps &&
+          activeEmailMeta.important_next_steps.length > 0 ? (
+            <ol className="list-decimal space-y-1.5 pl-4 leading-relaxed">
+              {activeEmailMeta.important_next_steps.map((step, idx) => (
+                <li key={idx}>{step}</li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="list-decimal space-y-1.5 pl-4 leading-relaxed">
+              <li>
+                Call the national cyber fraud helpline at{' '}
+                <strong className="text-[#F7FAFC]">1930</strong>.
+              </li>
+              <li>Contact your bank using its official fraud-reporting channel immediately.</li>
+              <li>
+                Report the affected transaction through the official Paytm app&apos;s support or
+                dispute workflow.
+              </li>
+              <li>
+                Register a complaint at{' '}
+                <strong className="text-[#F7FAFC]">https://cybercrime.gov.in/</strong>.
+              </li>
+              <li>Preserve transaction receipts, complaint references and relevant evidence.</li>
+            </ol>
+          )}
           <p className="border-t border-white/10 pt-2 text-[11px] text-[#9FB0C7]">
-            <strong className="text-[#F7FAFC]">Where to send this email:</strong>{' '}
+            <strong className="text-[#F7FAFC]">Important:</strong>{' '}
             {(current && guidanceById[current.id]) ||
               'Send only to an email address verified through your bank or payment application’s official help section or official website.'}{' '}
-            Saving a draft or changing your local status does not submit an official complaint.
+            Drafting or saving an email here does not register an official cybercrime complaint.
           </p>
         </div>
 
