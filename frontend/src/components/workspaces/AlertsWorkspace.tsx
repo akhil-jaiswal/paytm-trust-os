@@ -4,30 +4,52 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Compass,
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
+import { useOptionalProductTour } from '../tour/tourState';
 import { trustApi } from '../../lib/api';
 import type { AlertReviewStatus, AlertSeverity, NavTab, RiskAlert } from '../../types/trust';
 import { AnimatedNumber } from '../AnimatedNumber';
 
 interface AlertsWorkspaceProps {
   alerts: RiskAlert[];
+  initialSeverityFilter?: 'all' | AlertSeverity;
   onAlertUpdated: () => Promise<void>;
   onOpenAnalysis: (analysisId: string) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
+const READABLE_CATEGORIES: Record<string, string> = {
+  direction_mismatch: 'Money direction does not match',
+  manipulation_signal: 'Someone may be trying to mislead you',
+  amount_inconsistency: 'Amount does not match',
+  recipient_inconsistency: 'Recipient details do not match',
+  ambiguous_purpose: 'Payment purpose unclear',
+  missing_verification: 'Missing safety details',
+  general_risk: 'Safety check warning',
+};
+
+function formatAlertHeading(title: string): string {
+  return title
+    .replace(/Significant Discrepancy/gi, 'Important warning')
+    .replace(/Verification Recommended/gi, 'Check details first')
+    .replace(/Insufficient Information/gi, 'Incomplete details');
+}
+
 export function AlertsWorkspace({
   alerts,
+  initialSeverityFilter = 'all',
   onAlertUpdated,
   onOpenAnalysis,
   onNavigate,
 }: AlertsWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
-  const [severityFilter, setSeverityFilter] = useState<'all' | AlertSeverity>('all');
+  const productTour = useOptionalProductTour();
+  const [severityFilter, setSeverityFilter] = useState<'all' | AlertSeverity>(initialSeverityFilter);
   const [expandedId, setExpandedId] = useState<string | null>(alerts[0]?.id ?? null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -53,23 +75,36 @@ export function AlertsWorkspace({
       transition={{ duration: 0.32 }}
       className="mx-auto w-full max-w-[1380px] space-y-6 px-4 pb-12 pt-6 sm:px-6 lg:px-8"
     >
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div
+        data-tour="alerts-header"
+        className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
+      >
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-500/12 px-3 py-1 text-xs font-semibold text-amber-300">
               <Bell className="h-3.5 w-3.5" />
-              Real Session Risk Signals
+              Warnings From Your Checks
             </span>
             <span className="rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-[#F7FAFC]">
               <AnimatedNumber value={alerts.length} /> recorded
             </span>
+            {productTour && (
+              <button
+                type="button"
+                onClick={() => productTour.replayTour('alerts')}
+                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+              >
+                <Compass className="h-3 w-3 text-[#00BAF2]" />
+                Page Tour
+              </button>
+            )}
           </div>
           <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#F7FAFC] sm:text-3xl">
-            Alerts Derived from Completed Assessments
+            Your Safety Alerts
           </h2>
           <p className="mt-1 text-sm text-[#9FB0C7]">
-            Every alert links to an actual analysis or Intent Firewall mismatch in your current
-            session — zero artificial alerts or transaction feeds.
+            Created only from checks you ran here. Marking an alert reviewed only records that you
+            saw it — it does not stop a transfer or resolve a dispute.
           </p>
         </div>
 
@@ -100,6 +135,7 @@ export function AlertsWorkspace({
 
       {visibleAlerts.length === 0 ? (
         <motion.div
+          data-tour="alerts-list"
           initial={effectivelyPaused ? false : { opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           className="trust-glass-card rounded-2xl p-10 text-center"
@@ -135,10 +171,14 @@ export function AlertsWorkspace({
           </div>
         </motion.div>
       ) : (
-        <div className="space-y-3">
+        <div data-tour="alerts-list" className="space-y-3">
           <AnimatePresence>
             {visibleAlerts.map((alert) => {
               const expanded = expandedId === alert.id;
+              const readableCategory =
+                (alert.discrepancy_category &&
+                  READABLE_CATEGORIES[alert.discrepancy_category]) ||
+                alert.discrepancy_category?.replace(/_/g, ' ');
               return (
                 <motion.div
                   key={alert.id}
@@ -160,7 +200,9 @@ export function AlertsWorkspace({
                             alert.severity === 'high' ? 'text-red-400' : 'text-amber-400'
                           }`}
                         />
-                        <span className="text-sm font-semibold text-[#F7FAFC]">{alert.title}</span>
+                        <span className="text-sm font-semibold text-[#F7FAFC]">
+                          {formatAlertHeading(alert.title)}
+                        </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                             alert.severity === 'high'
@@ -168,26 +210,42 @@ export function AlertsWorkspace({
                               : 'bg-amber-500/20 text-amber-300'
                           }`}
                         >
-                          {alert.severity}
+                          {alert.severity === 'high'
+                            ? 'High urgency'
+                            : alert.severity === 'medium'
+                              ? 'Check carefully'
+                              : 'Low urgency'}
                         </span>
-                        {alert.discrepancy_category && (
+                        {readableCategory && (
                           <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-[#00BAF2]">
-                            {alert.discrepancy_category.replace(/_/g, ' ')}
+                            {readableCategory}
                           </span>
                         )}
                         <span className="text-[11px] text-[#9FB0C7]">
                           {new Date(alert.created_at).toLocaleString()}
                         </span>
                       </div>
-                      <p className="text-xs leading-relaxed text-[#CBD5E1]">{alert.summary}</p>
+                      <p className="text-xs leading-relaxed text-[#CBD5E1]">
+                        <strong className="text-[#F7FAFC]">What happened:</strong> {alert.summary}
+                      </p>
+                      <p className="text-[11px] text-[#9FB0C7]">
+                        <strong className="text-[#CBD5E1]">Why it matters:</strong>{' '}
+                        {alert.severity === 'high'
+                          ? 'Approving requests with this pattern can send money out unexpectedly.'
+                          : 'Confirming sender and payment direction independently helps avoid mistakes.'}
+                      </p>
                     </div>
 
-                    <div className="flex flex-wrap shrink-0 items-center gap-2">
+                    <div
+                      data-tour="alerts-mark-reviewed"
+                      className="flex flex-wrap shrink-0 items-center gap-2"
+                    >
                       {alert.review_status === 'unreviewed' && (
                         <button
                           type="button"
                           disabled={updatingId === alert.id}
                           onClick={() => handleStatusChange(alert.id, 'acknowledged')}
+                          title="Records locally that you saw this alert"
                           className="rounded-xl border border-[#00BAF2]/40 bg-[#002970]/60 px-3 py-1.5 text-xs font-semibold text-[#00BAF2] hover:bg-[#002970]"
                         >
                           Mark as Reviewed
@@ -239,8 +297,8 @@ export function AlertsWorkspace({
                           </div>
                         )}
                         {alert.verification_guidance && alert.verification_guidance.length > 0 && (
-                          <div>
-                            <p className="font-semibold text-[#00BAF2]">Verification Guidance</p>
+                          <div data-tour="alerts-guidance">
+                            <p className="font-semibold text-[#00BAF2]">What you should do</p>
                             <ul className="mt-1 space-y-1 text-[#CBD5E1]">
                               {alert.verification_guidance.map((g, idx) => (
                                 <li key={idx}>• {g}</li>
@@ -251,10 +309,11 @@ export function AlertsWorkspace({
                         {alert.analysis_id && (
                           <button
                             type="button"
+                            data-tour="alerts-open-analysis"
                             onClick={() => onOpenAnalysis(alert.analysis_id!)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F7FAFC] hover:border-[#00BAF2]/45"
                           >
-                            <span>Open Associated Analysis</span>
+                            <span>Open Original Check</span>
                             <ExternalLink className="h-3.5 w-3.5" />
                           </button>
                         )}

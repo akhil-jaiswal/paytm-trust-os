@@ -43,12 +43,13 @@ describe('AnalysesWorkspace', () => {
       screen.getByLabelText(/Message, Conversation, or Scenario Description/i),
       'Please approve INR 2500 collect request to receive your refund.',
     );
-    await user.click(screen.getByRole('button', { name: /Analyze Payment Intent/i }));
+    await user.click(screen.getByRole('button', { name: /^Check Payment$/i }));
 
-    expect(await screen.findByText('AI_PROVIDER_NOT_CONFIGURED')).toBeInTheDocument();
+    expect(await screen.findByText(/AI_PROVIDER_NOT_CONFIGURED/)).toBeInTheDocument();
+    expect(screen.getAllByText(/We could not complete this check\./i).length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByText('Live Gemini AI credentials are not configured on the backend.'),
-    ).toBeInTheDocument();
+      screen.getAllByText('Live Gemini AI credentials are not configured on the backend.').length,
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument();
 
     spy.mockRestore();

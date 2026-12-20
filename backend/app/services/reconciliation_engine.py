@@ -228,8 +228,9 @@ _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;।])\s+|\n+")
 
 SAFETY_DISCLAIMER = (
     "Simulation & deterministic check only — no real money moves. "
-    "No discrepancy detected does not mean a payment is verified or safe — SAFE only means no material "
-    "issue was identified in available checks, not guaranteed safety or verified beneficiary ownership. "
+    "No discrepancy detected does not mean a payment is verified or safe, and matching details "
+    "do not prove that a recipient or investment is genuine — SAFE only means no material issue "
+    "was identified in available checks, not guaranteed safety or verified beneficiary ownership. "
     "Confirm recipients independently before approving any payment."
 )
 
@@ -481,12 +482,12 @@ def reconcile_transaction(
                 rule_code="DIRECTION_MISMATCH",
                 category="direction_mismatch",
                 severity="high",
-                title="Payment direction conflict (Expecting incoming vs outgoing payment)",
+                title="Payment direction conflict (Expecting money IN vs sending money OUT)",
                 explanation=(
-                    f"Your stated intent expects incoming money ({intended_action.replace('_', ' ')}), "
-                    f"but the proposed UPI flow ({proposed_flow_type.replace('_', ' ')}) sends money "
-                    "OUT of your account. Receiving a legitimate refund, sale payment, or reward never "
-                    "requires approving an outgoing payment QR code, payment link, or UPI PIN prompt."
+                    f"You expected incoming money ({intended_action.replace('_', ' ')}), "
+                    f"but this payment screen or link ({proposed_flow_type.replace('_', ' ')}) sends money OUT "
+                    "of your account. Receiving a legitimate refund, sale payment, or reward never requires "
+                    "approving an outgoing payment QR code, payment link, or UPI PIN prompt."
                 ),
             )
         )
@@ -504,10 +505,10 @@ def reconcile_transaction(
                 rule_code="COLLECT_TRAP_PATTERN",
                 category="direction_mismatch",
                 severity="high",
-                title="Unexpected debit/mandate request during verification or refund",
+                title="Pay-to-receive or verification payment request",
                 explanation=(
-                    "Legitimate KYC checks, account verification, and refunds never require approving "
-                    "an outgoing payment link, merchant payment request, or recurring auto-debit mandate."
+                    "Legitimate KYC checks, account verification, and incoming refunds never require "
+                    "approving an outgoing payment link, merchant payment request, or auto-debit mandate."
                 ),
             )
         )

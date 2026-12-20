@@ -10,6 +10,7 @@ import {
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
 import { useViewportReplay } from '../../hooks/useViewportReplay';
+import { useOptionalProductTour } from '../tour/tourState';
 import type { NavTab } from '../../types/trust';
 
 const ECOSYSTEM_MODULES: {
@@ -65,7 +66,10 @@ const ECOSYSTEM_MODULES: {
 export function EcosystemOrbitalSection({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
   const { ref, inView, visitKey } = useViewportReplay<HTMLElement>(0.16);
   const { effectivelyPaused } = useMotionSettings();
+  const productTour = useOptionalProductTour();
   const [focusedId, setFocusedId] = useState<NavTab>('analyses');
+  const navigateCard = (tab: NavTab) =>
+    productTour ? productTour.handleDashboardCardNavigation(tab) : onNavigate(tab);
 
   const focusedModule =
     ECOSYSTEM_MODULES.find((m) => m.id === focusedId) ?? ECOSYSTEM_MODULES[0];
@@ -150,7 +154,7 @@ export function EcosystemOrbitalSection({ onNavigate }: { onNavigate: (tab: NavT
                       type="button"
                       onMouseEnter={() => setFocusedId(mod.id)}
                       onFocus={() => setFocusedId(mod.id)}
-                      onClick={() => onNavigate(mod.id)}
+                      onClick={() => navigateCard(mod.id)}
                       initial={effectivelyPaused ? false : { scale: 0, opacity: 0 }}
                       animate={inView ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
                       transition={{ duration: 0.35, delay: 0.15 + idx * 0.08 }}
@@ -179,11 +183,20 @@ export function EcosystemOrbitalSection({ onNavigate }: { onNavigate: (tab: NavT
               <p className="mt-2 text-sm leading-relaxed text-[#CBD5E1]">{focusedModule.detail}</p>
               <button
                 type="button"
-                onClick={() => onNavigate(focusedModule.id)}
+                onClick={() => navigateCard(focusedModule.id)}
                 className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#00BAF2]/40 bg-[#002970]/60 px-4 py-2 text-xs font-semibold text-[#00BAF2] hover:bg-[#002970]"
               >
                 Open {focusedModule.title}
               </button>
+              {productTour && (
+                <button
+                  type="button"
+                  onClick={() => productTour.openTrustBotTour()}
+                  className="ml-2.5 mt-4 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+                >
+                  Tour TrustBot
+                </button>
+              )}
             </div>
 
             <div className="space-y-4 border-t border-white/10 pt-5">

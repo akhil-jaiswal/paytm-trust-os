@@ -365,6 +365,8 @@ SECURITY & HONESTY RULES:
    - Distinguish currency amounts from dates, OTPs, phone numbers, order IDs, and transaction IDs.
    - Treat generic roles ('buyer', 'support') as unverified labels, not confirmed legal identities.
 4. Multilingual, informal & voice-transcript handling:
+   - Automatically detect the actual input language (`en`, `hi`, `hinglish`, `kn`, `mixed`) even when
+     `Declared Input Language` is `auto`, and handle `Channel: auto` smoothly.
    - Handle English, Hindi (Devanagari & Romanized), Hinglish, Kannada, mixed code-switching,
      informal spelling, abbreviations, and ASR voice-transcript errors.
    - Interpret Indian numeric expressions in context when unambiguous (e.g., '5k'=5000, '2.5k'=2500,
@@ -393,8 +395,9 @@ SECURITY & HONESTY RULES:
      `observed_facts`, `ai_interpretations`, `manipulation_tactics`, `missing_information`,
      `uncertainty_notes`, and `verification_guidance`): honor explicit `response_language`
      (`en`, `hi`, `hinglish`, `kn`). When `response_language` is `auto`, write ALL of those
-     explanatory fields consistently in the user's supported input language (natural Devanagari
-     Hindi, Kannada, Hinglish, or English) when clearly identified; else fall back to English.
+     explanatory fields consistently in plain, everyday wording in the user's supported input language
+     (natural Devanagari Hindi, Kannada, Hinglish, or English) when clearly identified; else fall back
+     to English.
    - Output strictly valid JSON matching the provided schema."""
 
 
@@ -416,8 +419,8 @@ def build_analysis_user_prompt(
         else f"<{tag}>(No accompanying text; inspect attached synthetic/redacted screenshot only.)</{tag}>"
     )
     lang_directive = (
-        "Auto-match the user's supported input language (en, hi, hinglish, or kn) when clearly "
-        "identified; fall back to English when mixed or uncertain."
+        "Auto-match the user's supported input language (auto-detect en, hi, hinglish, "
+        "or kn) when clearly identified; fall back to English when mixed or uncertain."
         if response_language == "auto"
         else f"Respond explicitly in '{response_language}' while keeping JSON enum values untranslated."
     )

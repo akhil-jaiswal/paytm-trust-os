@@ -307,7 +307,8 @@ async def test_complaint_generation_complete_missing_ambiguous_isolation_and_sec
     assert "sk***@ybl" in draft_resp.reply
     assert "REF-2026-4418A" in draft_resp.reply
     assert "User-reported external payment" in draft_resp.reply
-    assert "proposed_unacted" in draft_resp.reply
+    assert "not acted on in simulation" in draft_resp.reply
+    assert "proposed_unacted" not in draft_resp.reply
     assert "1930" in draft_resp.reply
     # Secrets strictly excluded
     for secret in ("492811", "Secret#12", "1234", "skulkarni.clear@ybl"):

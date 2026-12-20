@@ -175,7 +175,7 @@ def run_reconciliation(
             extracted_intent.verification_guidance
             if extracted_intent is not None
             else [
-                "Verify payment direction (Pay vs Collect) before entering any PIN.",
+                "Verify whether this request sends money OUT or receives money IN before entering any PIN.",
                 "Confirm the exact amount and recipient identity via official channels.",
             ]
         )

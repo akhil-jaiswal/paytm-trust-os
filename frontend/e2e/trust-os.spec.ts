@@ -73,8 +73,8 @@ test.describe('Paytm Trust OS — MASTER FINAL Complete Release & TrustBot E2E V
     await page
       .getByLabel(/Message, Conversation, or Scenario Description/i)
       .fill('Paying INR 340 at Blue Tokai Cafe counter QR code bluetokai@paytm for coffee.');
-    await page.getByRole('button', { name: /Analyze Payment Intent/i }).click();
-    await expect(page.getByText('AI Assessment Summary')).toBeVisible({ timeout: 35_000 });
+    await page.getByRole('button', { name: /^Check Payment$/i }).click();
+    await expect(page.getByText(/What you should do next/i)).toBeVisible({ timeout: 35_000 });
     // Verify TrustBot updated from idle or reflects legitimate/caution assessment state cleanly
     await expect(page.locator('[aria-label*="TrustBot avatar indicator"]').first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACT_DIR}/masterfinal-trustbot-legit-check.png` });
@@ -114,21 +114,21 @@ test.describe('Paytm Trust OS — MASTER FINAL Complete Release & TrustBot E2E V
       await route.continue();
     });
 
-    await page.getByRole('button', { name: /Analyze Payment Intent/i }).click();
-    await expect(page.getByText('AI_PROVIDER_UNAVAILABLE')).toBeVisible();
+    await page.getByRole('button', { name: /^Check Payment$/i }).click();
+    await expect(page.getByText(/AI_PROVIDER_UNAVAILABLE/)).toBeVisible();
     await expect(page.getByText('Unable to verify').first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACT_DIR}/masterfinal-trustbot-grey-unavailable.png` });
 
-    await page.getByRole('button', { name: /Retry/i }).click();
-    await expect(page.getByText('SIGNIFICANT DISCREPANCY').first()).toBeVisible({ timeout: 35_000 });
+    await page.getByRole('button', { name: /^Retry$/i }).click();
+    await expect(page.getByText('HIGH RISK').first()).toBeVisible({ timeout: 35_000 });
     await expect(page.getByText('Potential danger detected').first()).toBeVisible();
     await page.screenshot({ path: `${ARTIFACT_DIR}/masterfinal-trustbot-red-danger.png` });
 
     // 5. Intent Firewall & Payment Sandbox -> Pause & Verify (Amber)
-    await page.getByRole('button', { name: /Check in Intent Firewall & Sandbox/i }).click();
+    await page.getByRole('button', { name: /Compare in Intent Firewall/i }).click();
     await expect(page.getByText('Simulation — No real money will move.')).toBeVisible();
-    await page.getByRole('button', { name: /Run Intent Firewall Check/i }).click();
-    await expect(page.getByText(/Payment direction conflict/i)).toBeVisible();
+    await page.getByRole('button', { name: /Compare Payment Details/i }).click();
+    await expect(page.getByText(/Payment direction conflict/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Pause & Verify/i }).click();
     await expect(page.getByText('paused to verify')).toBeVisible();
     await expect(page.getByText(/Verification recommended/i).first()).toBeVisible();
@@ -170,12 +170,12 @@ test.describe('Paytm Trust OS — MASTER FINAL Complete Release & TrustBot E2E V
     await expect(page.getByText('User-confirmed details saved cleanly.')).toBeVisible();
 
     await page.getByRole('button', { name: /^Alerts/i }).click();
-    await expect(page.getByText('Alerts Derived from Completed Assessments')).toBeVisible();
+    await expect(page.getByText('Your Safety Alerts')).toBeVisible();
     await page.getByRole('button', { name: /Mark as Reviewed/i }).first().click();
 
     // Verify reload persistence cleanly restores PostgreSQL Alerts tab & reviewed count
     await page.reload({ waitUntil: 'networkidle' });
-    await expect(page.getByText('Alerts Derived from Completed Assessments')).toBeVisible();
+    await expect(page.getByText('Your Safety Alerts')).toBeVisible();
 
     await page.getByRole('button', { name: /^Resolution$/i }).click();
     await page

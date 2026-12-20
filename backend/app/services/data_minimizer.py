@@ -11,6 +11,7 @@ Image.MAX_IMAGE_PIXELS = 16_000_000
 
 _NUMERIC_SECRET_LABELS = (
     r"upi\s*pin|atm\s*pin|mpin|otp|pin|cvv|cvc|"
+    r"(?:verification|security|auth|secret|access|login|one[-\s]*time)\s*(?:code|pin)|"
     r"यूपीआई\s*पिन|एटीएम\s*पिन|एमपिन|ओटीपी|पिन|सीवीवी|"
     r"ಯುಪಿಐ\s*ಪಿನ್|ಎಟಿಎಂ\s*ಪಿನ್|ಎಂಪಿನ್|ಒಟಿಪಿ|ಪಿನ್|ಸಿವಿವಿ"
 )
@@ -45,6 +46,12 @@ _ALNUM_KEYWORD_AFTER_COLON = re.compile(
 )
 _ALNUM_VALUE_BEFORE_KEYWORD = re.compile(
     rf"(?i){_NOT_WORD_BEFORE}({_ALNUM_SECRET_TOKEN})({_REV_SEP})({_ALNUM_SECRET_LABELS}){_NOT_WORD_AFTER}"
+)
+_CODE_BEFORE_KEYWORD_PATTERN = re.compile(
+    r"(?i)\b(\d{4,8})\b(\s+(?:is\s+(?:your|the)\s+)?(?:verification\s*code|security\s*code|auth\s*code|otp|upi\s*pin|mpin|atm\s*pin|passcode))\b"
+)
+_QUERY_SECRET_PATTERN = re.compile(
+    r"(?i)([?&](?:otp|pin|mpin|token|secret|password|passcode|auth|verification_code|code)=)([^&\s]+)"
 )
 _AADHAAR_PATTERN = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
 _CARD_PATTERN = re.compile(r"\b(?:\d[ -]?){13,16}\b")
@@ -121,6 +128,14 @@ def minimize_input_text(raw_text: str, max_excerpt_chars: int = 500) -> Minimize
 
     if _ALNUM_VALUE_BEFORE_KEYWORD.search(sanitized):
         sanitized = _ALNUM_VALUE_BEFORE_KEYWORD.sub(r"[REDACTED_SECRET]\2\3", sanitized)
+        _track("otp_or_pin")
+
+    if _CODE_BEFORE_KEYWORD_PATTERN.search(sanitized):
+        sanitized = _CODE_BEFORE_KEYWORD_PATTERN.sub(r"[REDACTED_SECRET]\2", sanitized)
+        _track("otp_or_pin")
+
+    if _QUERY_SECRET_PATTERN.search(sanitized):
+        sanitized = _QUERY_SECRET_PATTERN.sub(r"\1[REDACTED_SECRET]", sanitized)
         _track("otp_or_pin")
 
     if _CARD_PATTERN.search(sanitized):

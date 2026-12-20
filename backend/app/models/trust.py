@@ -157,6 +157,8 @@ class ResolutionCase(Base):
     incident_description: Mapped[str] = mapped_column(Text, nullable=False)
     complaint_draft: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", index=True)
+    workflow_stage: Mapped[int] = mapped_column(Integer, nullable=False, default=2, server_default="2")
+    draft_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False

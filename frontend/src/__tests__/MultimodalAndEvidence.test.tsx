@@ -35,7 +35,7 @@ describe('MASTER 02 Multimodal & Evidence Graph', () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Voice$/i }));
-    expect(await screen.findByText(/Text Transcript Fallback/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Speech input unavailable here/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^Manual Context$/i }));
     expect(await screen.findByLabelText(/Expected Amount \(INR\)/i)).toBeInTheDocument();

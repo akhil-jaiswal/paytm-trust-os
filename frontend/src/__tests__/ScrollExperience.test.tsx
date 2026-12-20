@@ -47,8 +47,8 @@ describe('DashboardScrollSections', () => {
     expect(
       screen.getByText(/From unstructured evidence to structured payment intent/i),
     ).toBeInTheDocument();
-    expect(screen.getByText('What the customer intends.')).toBeInTheDocument();
-    expect(screen.getByText('What the transaction actually does.')).toBeInTheDocument();
+    expect(screen.getByText('What you expected')).toBeInTheDocument();
+    expect(screen.getByText('What this payment would do')).toBeInTheDocument();
     expect(screen.getByText('Understand before you pay.')).toBeInTheDocument();
 
     const user = userEvent.setup();

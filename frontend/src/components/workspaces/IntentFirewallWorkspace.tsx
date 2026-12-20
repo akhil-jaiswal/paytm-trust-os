@@ -4,6 +4,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Loader2,
   PauseCircle,
   ShieldAlert,
@@ -13,6 +16,7 @@ import {
 import { motion } from 'motion/react';
 import { useMotionSettings } from '../../context/motionState';
 import { useOptionalTrustBot } from '../../context/trustBotState';
+import { useOptionalProductTour } from '../tour/tourState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import type {
@@ -28,15 +32,35 @@ interface IntentFirewallWorkspaceProps {
   linkedAnalysis: AnalysisRecord | null;
   reconciliations: ReconciliationRecord[];
   onReconciliationChanged: () => Promise<void>;
+  onActiveReconciliationChange?: (rec: ReconciliationRecord | null) => void;
+}
+
+const ACTION_IMPLIED_DIRECTION: Partial<Record<IntendedAction, IntendedDirection>> = {
+  receive_payment: 'incoming',
+  receive_refund: 'incoming',
+  receive_prize: 'incoming',
+  pay_merchant: 'outgoing',
+  peer_transfer: 'outgoing',
+  kyc_update: 'none',
+  account_verification: 'none',
+};
+
+function deriveDisplayVerdict(rec: ReconciliationRecord): 'SAFE' | 'CAUTION' | 'HOLD' {
+  if (rec.verdict_label) return rec.verdict_label;
+  if (rec.mismatch_detected || rec.overall_verdict === 'mismatch_detected') return 'HOLD';
+  if (rec.overall_verdict === 'no_rule_conflict_detected') return 'SAFE';
+  return 'CAUTION';
 }
 
 export function IntentFirewallWorkspace({
   linkedAnalysis,
   reconciliations,
   onReconciliationChanged,
+  onActiveReconciliationChange,
 }: IntentFirewallWorkspaceProps) {
   const { effectivelyPaused } = useMotionSettings();
   const trustBot = useOptionalTrustBot();
+  const productTour = useOptionalProductTour();
   const linkedIntent = linkedAnalysis?.extracted_intent ?? null;
   const [intendedAction, setIntendedAction] = useState<IntendedAction>(
     linkedIntent?.intended_action ?? 'receive_refund',
@@ -70,9 +94,21 @@ export function IntentFirewallWorkspace({
   const [running, setRunning] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [showAllReasons, setShowAllReasons] = useState(false);
   const [activeRec, setActiveRec] = useState<ReconciliationRecord | null>(
     reconciliations[0] ?? null,
   );
+
+  const handleActionChange = (nextAction: IntendedAction) => {
+    setIntendedAction(nextAction);
+    const derived = ACTION_IMPLIED_DIRECTION[nextAction];
+    if (derived) {
+      setIntendedDirection(derived);
+    } else if (nextAction === 'unknown') {
+      setIntendedDirection('unknown');
+    }
+  };
 
   const applyPreset = (presetId: string) => {
     const preset = FIREWALL_SIMULATION_PRESETS.find((p) => p.id === presetId);
@@ -89,6 +125,7 @@ export function IntentFirewallWorkspace({
     setProposedNote(p.proposed_note ?? '');
     setContextNotes(p.context_notes ?? '');
     setErrorMsg(null);
+    setShowAllReasons(false);
   };
 
   const handleRunCheck = async () => {
@@ -113,6 +150,7 @@ export function IntentFirewallWorkspace({
         context_notes: contextNotes.trim() || null,
       });
       setActiveRec(result);
+      onActiveReconciliationChange?.(result);
       trustBot?.notifyReconciliationCompleted(result);
       await onReconciliationChanged();
     } catch (err) {
@@ -130,6 +168,7 @@ export function IntentFirewallWorkspace({
     try {
       const updated = await trustApi.updateSandboxDecision(activeRec.id, decision);
       setActiveRec(updated);
+      onActiveReconciliationChange?.(updated);
       trustBot?.notifySandboxDecision(updated);
       await onReconciliationChanged();
     } finally {
@@ -142,12 +181,13 @@ export function IntentFirewallWorkspace({
   );
 
   const mismatchCats = new Set((activeRec?.mismatches ?? []).map((m) => m.category));
+  const canonicalVerdict = activeRec ? deriveDisplayVerdict(activeRec) : null;
   const shieldToneClass =
-    activeRec === null
+    canonicalVerdict === null
       ? 'border-[#00BAF2]/45 bg-[#002970]/70 text-[#00BAF2]'
-      : activeRec.mismatch_detected
+      : canonicalVerdict === 'HOLD'
         ? 'border-red-500/55 bg-red-500/20 text-red-300'
-        : activeRec.overall_verdict === 'no_rule_conflict_detected'
+        : canonicalVerdict === 'SAFE'
           ? 'border-[#00BAF2]/50 bg-[#00BAF2]/18 text-[#00BAF2]'
           : 'border-amber-400/55 bg-amber-500/18 text-amber-200';
 
@@ -164,25 +204,36 @@ export function IntentFirewallWorkspace({
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-[#00BAF2]/35 bg-[#002970]/55 px-3 py-1 text-xs font-semibold text-[#00BAF2]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Payment Intent Firewall & UPI Sandbox
+            Payment Intent Firewall
           </span>
           <h2 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#F7FAFC] sm:text-3xl">
-            Reconcile Intent Before Approving Payment
+            Does this payment match what you expected?
           </h2>
           <p className="mt-1 text-sm text-[#9FB0C7]">
-            Deterministic rules compare customer intent against proposed UPI execution using exact
-            decimal arithmetic.
+            Compare what you wanted to do with what the payment request would actually do.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3.5 py-2 text-xs font-semibold text-amber-200">
-          <AlertTriangle className="h-4 w-4 text-amber-400" />
-          Simulation — No real money will move.
+        <div className="flex flex-wrap items-center gap-2">
+          {productTour && (
+            <button
+              type="button"
+              onClick={() => productTour.replayTour('intent-firewall')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-medium text-[#CBD5E1] transition hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#00BAF2]" />
+              <span>Page Tour</span>
+            </button>
+          )}
+          <div className="inline-flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3.5 py-2 text-xs font-semibold text-amber-200">
+            <AlertTriangle className="h-4 w-4 text-amber-400" />
+            Simulation — No real money will move.
+          </div>
         </div>
       </div>
 
       {/* Animated Security Barrier Attribute-Alignment Strip */}
-      <div className="trust-glass-card rounded-2xl p-5">
+      <div data-tour="firewall-comparison" className="trust-glass-card rounded-2xl p-5">
         <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-11">
           <motion.div
             initial={effectivelyPaused ? false : { opacity: 0, x: -20 }}
@@ -190,7 +241,7 @@ export function IntentFirewallWorkspace({
             transition={{ duration: 0.4 }}
             className="rounded-xl border border-[#00BAF2]/30 bg-[#060D1C]/80 p-3.5 text-xs lg:col-span-4"
           >
-            <p className="font-semibold uppercase tracking-wider text-[#00BAF2]">Customer Intent</p>
+            <p className="font-semibold uppercase tracking-wider text-[#00BAF2]">WHAT YOU EXPECTED</p>
             <div className="mt-2.5 space-y-1.5">
               <div
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
@@ -199,9 +250,15 @@ export function IntentFirewallWorkspace({
                     : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
                 }`}
               >
-                <span className="text-[#9FB0C7]">Direction</span>
+                <span className="text-[#9FB0C7]">Money Direction</span>
                 <span className="font-semibold capitalize">
-                  {intendedDirection} ({intendedAction.replace(/_/g, ' ')})
+                  {intendedDirection === 'incoming'
+                    ? 'Receive money'
+                    : intendedDirection === 'outgoing'
+                      ? 'Send money'
+                      : intendedDirection === 'none'
+                        ? 'No payment'
+                        : 'Unclear'}
                 </span>
               </div>
               <div
@@ -212,7 +269,9 @@ export function IntentFirewallWorkspace({
                 }`}
               >
                 <span className="text-[#9FB0C7]">Amount</span>
-                <span className="font-semibold tabular-nums">INR {intendedAmount || 'Unstated'}</span>
+                <span className="font-semibold tabular-nums">
+                  {intendedAmount ? `₹${Number(intendedAmount).toLocaleString('en-IN')}` : 'Not stated'}
+                </span>
               </div>
               <div
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
@@ -221,8 +280,8 @@ export function IntentFirewallWorkspace({
                     : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
                 }`}
               >
-                <span className="text-[#9FB0C7]">Counterparty</span>
-                <span className="font-semibold">{intendedRecipient || 'Unstated'}</span>
+                <span className="text-[#9FB0C7]">Expected From / To</span>
+                <span className="font-semibold">{intendedRecipient || 'Not stated'}</span>
               </div>
             </div>
           </motion.div>
@@ -261,9 +320,7 @@ export function IntentFirewallWorkspace({
               />
             </div>
             <span className="text-center text-[11px] font-semibold uppercase tracking-wider text-[#F7FAFC]">
-              {activeRec
-                ? (activeRec.assessment_state ?? activeRec.overall_verdict).replace(/_/g, ' ')
-                : 'Ready to Reconcile'}
+              {canonicalVerdict ?? 'Ready to Reconcile'}
             </span>
           </div>
 
@@ -278,7 +335,7 @@ export function IntentFirewallWorkspace({
             }`}
           >
             <p className="font-semibold uppercase tracking-wider text-[#CBD5E1]">
-              Simulated Transaction
+              WHAT WOULD HAPPEN
             </p>
             <div className="mt-2.5 space-y-1.5">
               <div
@@ -288,9 +345,9 @@ export function IntentFirewallWorkspace({
                     : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
                 }`}
               >
-                <span className="text-[#9FB0C7]">Flow</span>
-                <span className="font-semibold capitalize">
-                  {proposedFlow.replace(/_/g, ' ')} ({isDebitFlow ? 'debit' : 'check'})
+                <span className="text-[#9FB0C7]">Effect on account</span>
+                <span className="font-semibold">
+                  {isDebitFlow ? 'Sends money out' : 'Checks details'}
                 </span>
               </div>
               <div
@@ -301,7 +358,9 @@ export function IntentFirewallWorkspace({
                 }`}
               >
                 <span className="text-[#9FB0C7]">Amount</span>
-                <span className="font-semibold tabular-nums">INR {proposedAmount || 'Unstated'}</span>
+                <span className="font-semibold tabular-nums">
+                  {proposedAmount ? `₹${Number(proposedAmount).toLocaleString('en-IN')}` : 'Not stated'}
+                </span>
               </div>
               <div
                 className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
@@ -310,9 +369,9 @@ export function IntentFirewallWorkspace({
                     : 'border-white/8 bg-white/[0.02] text-[#CBD5E1]'
                 }`}
               >
-                <span className="text-[#9FB0C7]">Payee</span>
+                <span className="text-[#9FB0C7]">Recipient shown</span>
                 <span className="truncate font-semibold">
-                  {proposedRecipientName || 'Unstated'} ({proposedUpiId || 'N/A'})
+                  {proposedRecipientName || 'Not stated'} ({proposedUpiId || 'No UPI ID'})
                 </span>
               </div>
             </div>
@@ -343,126 +402,151 @@ export function IntentFirewallWorkspace({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Intent vs Proposed Transaction Form */}
         <div className="trust-glass-card rounded-2xl p-5 sm:p-6 lg:col-span-6">
-          <h3 className="text-base font-semibold text-[#F7FAFC]">
-            1. Your Intended Financial Outcome
-          </h3>
-          {linkedAnalysis && (
-            <p className="mt-1 text-xs text-[#00BAF2]">
-              Pre-filled from AI analysis: {linkedAnalysis.extracted_intent.claimed_purpose}
-            </p>
-          )}
+          <div data-tour="firewall-expected">
+            <h3 className="text-base font-semibold text-[#F7FAFC]">
+              1. What did you want to do?
+            </h3>
+            {linkedAnalysis && (
+              <p className="mt-1 text-xs text-[#00BAF2]">
+                Pre-filled from your check: {linkedAnalysis.extracted_intent.claimed_purpose}
+              </p>
+            )}
 
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#CBD5E1]">
-              Intended Action
-              <select
-                value={intendedAction}
-                onChange={(e) => setIntendedAction(e.target.value as IntendedAction)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              >
-                <option value="receive_refund">Receive Refund</option>
-                <option value="receive_prize">Receive Prize / Cashback</option>
-                <option value="pay_merchant">Pay Merchant / Bill</option>
-                <option value="peer_transfer">Peer Transfer</option>
-                <option value="kyc_update">KYC / Account Verification</option>
-                <option value="unknown">Unclear / Unknown</option>
-              </select>
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Expected Money Direction
-              <select
-                value={intendedDirection}
-                onChange={(e) => setIntendedDirection(e.target.value as IntendedDirection)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              >
-                <option value="incoming">Incoming (Receive Money)</option>
-                <option value="outgoing">Outgoing (Send Money)</option>
-                <option value="none">No Money Should Move</option>
-                <option value="unknown">Unknown</option>
-              </select>
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Expected Amount (INR)
-              <input
-                type="number"
-                value={intendedAmount}
-                onChange={(e) => setIntendedAmount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Expected Counterparty
-              <input
-                type="text"
-                value={intendedRecipient}
-                onChange={(e) => setIntendedRecipient(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs text-[#CBD5E1]">
+                What did you want to do?
+                <select
+                  value={intendedAction}
+                  onChange={(e) => handleActionChange(e.target.value as IntendedAction)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                >
+                  <option value="receive_payment">Receive Payment (Sale / Peer)</option>
+                  <option value="receive_refund">Receive Refund</option>
+                  <option value="receive_prize">Receive Prize / Cashback</option>
+                  <option value="pay_merchant">Pay Merchant / Bill</option>
+                  <option value="peer_transfer">Send Money to Friend / Contact</option>
+                  <option value="kyc_update">KYC / Account Verification</option>
+                  <option value="unknown">Unsure / Unknown</option>
+                </select>
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Receive or send money?
+                <select
+                  value={intendedDirection}
+                  onChange={(e) => setIntendedDirection(e.target.value as IntendedDirection)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                >
+                  <option value="incoming">Receive Money (Incoming)</option>
+                  <option value="outgoing">Send Money (Outgoing)</option>
+                  <option value="none">No Money Should Move</option>
+                  <option value="unknown">Unsure / Unknown</option>
+                </select>
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Expected Amount (INR)
+                <input
+                  type="number"
+                  value={intendedAmount}
+                  onChange={(e) => setIntendedAmount(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                />
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Who were you expecting?
+                <input
+                  type="text"
+                  value={intendedRecipient}
+                  onChange={(e) => setIntendedRecipient(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                />
+              </label>
+            </div>
           </div>
 
-          <h3 className="mt-6 text-base font-semibold text-[#F7FAFC]">
-            2. Proposed UPI Payment Prompt
-          </h3>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs text-[#CBD5E1]">
-              Proposed UPI Flow Type
-              <select
-                value={proposedFlow}
-                onChange={(e) => setProposedFlow(e.target.value as ProposedFlowType)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+          <div data-tour="firewall-proposed">
+            <h3 className="mt-6 text-base font-semibold text-[#F7FAFC]">
+              2. What does the payment screen show?
+            </h3>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs text-[#CBD5E1]">
+                Type of payment request
+                <select
+                  value={proposedFlow}
+                  onChange={(e) => setProposedFlow(e.target.value as ProposedFlowType)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                >
+                  <option value="qr_scan">QR Code Payment (Sends money out)</option>
+                  <option value="pay_intent">Payment Link / App Request (Sends money out)</option>
+                  <option value="collect_request">Outgoing Payment Request (Sends money out)</option>
+                  <option value="mandate">AutoPay Mandate (Recurring out)</option>
+                </select>
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Amount Shown (INR)
+                <input
+                  type="number"
+                  value={proposedAmount}
+                  onChange={(e) => setProposedAmount(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                />
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Recipient name
+                <input
+                  type="text"
+                  value={proposedRecipientName}
+                  onChange={(e) => setProposedRecipientName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                />
+              </label>
+              <label className="text-xs text-[#CBD5E1]">
+                Recipient UPI ID
+                <input
+                  type="text"
+                  value={proposedUpiId}
+                  onChange={(e) => setProposedUpiId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                />
+              </label>
+            </div>
+
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.02]">
+              <button
+                type="button"
+                onClick={() => setNotesOpen((v) => !v)}
+                aria-expanded={notesOpen}
+                className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:text-[#F7FAFC]"
               >
-                <option value="collect_request">Collect Request (Debit)</option>
-                <option value="pay_intent">Direct Pay Intent (Debit)</option>
-                <option value="qr_scan">QR Scan (Debit)</option>
-                <option value="mandate">AutoPay Mandate (Debit)</option>
-              </select>
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Proposed Amount (INR)
-              <input
-                type="number"
-                value={proposedAmount}
-                onChange={(e) => setProposedAmount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Payee Name Shown
-              <input
-                type="text"
-                value={proposedRecipientName}
-                onChange={(e) => setProposedRecipientName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
-            <label className="text-xs text-[#CBD5E1]">
-              Payee UPI ID
-              <input
-                type="text"
-                value={proposedUpiId}
-                onChange={(e) => setProposedUpiId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
-            <label className="text-xs text-[#CBD5E1] sm:col-span-2">
-              UPI Purpose Note
-              <input
-                type="text"
-                value={proposedNote}
-                onChange={(e) => setProposedNote(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
-            <label className="text-xs text-[#CBD5E1] sm:col-span-2">
-              Call / Chat Context Notes
-              <input
-                type="text"
-                value={contextNotes}
-                onChange={(e) => setContextNotes(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
-              />
-            </label>
+                <span>Optional notes & call details</span>
+                {notesOpen ? (
+                  <ChevronUp className="h-4 w-4 text-[#00BAF2]" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-[#00BAF2]" />
+                )}
+              </button>
+              {notesOpen && (
+                <div className="grid grid-cols-1 gap-3 border-t border-white/10 p-3">
+                  <label className="text-xs text-[#CBD5E1]">
+                    UPI Purpose Note Shown
+                    <input
+                      type="text"
+                      value={proposedNote}
+                      onChange={(e) => setProposedNote(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                    />
+                  </label>
+                  <label className="text-xs text-[#CBD5E1]">
+                    Call / Chat Context Notes
+                    <input
+                      type="text"
+                      value={contextNotes}
+                      onChange={(e) => setContextNotes(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
           </div>
 
           {errorMsg && (
@@ -475,24 +559,27 @@ export function IntentFirewallWorkspace({
             type="button"
             disabled={running}
             onClick={handleRunCheck}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-5 py-3 text-sm font-semibold text-[#F7FAFC] shadow-[0_10px_28px_rgba(0,186,242,0.28)] transition hover:brightness-110 disabled:opacity-60"
+            className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-5 py-3 text-sm font-semibold text-[#F7FAFC] shadow-[0_10px_28px_rgba(0,186,242,0.28)] transition hover:brightness-110 disabled:opacity-60"
           >
             {running ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Running Deterministic Reconciliation...</span>
+                <span>Comparing payment details...</span>
               </>
             ) : (
               <>
                 <ShieldCheck className="h-4 w-4" />
-                <span>Run Intent Firewall Check</span>
+                <span>Compare Payment Details</span>
               </>
             )}
           </button>
         </div>
 
         {/* Right: Paytm-Inspired Interactive Payment Sandbox */}
-        <div className="trust-glass-card flex flex-col justify-between rounded-2xl p-5 sm:p-6 lg:col-span-6">
+        <div
+          data-tour="firewall-sandbox"
+          className="trust-glass-card flex flex-col justify-between rounded-2xl p-5 sm:p-6 lg:col-span-6"
+        >
           <div>
             <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
               <div>
@@ -547,31 +634,66 @@ export function IntentFirewallWorkspace({
 
             {!activeRec ? (
               <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-5 text-center text-xs text-[#9FB0C7]">
-                Click <strong>Run Intent Firewall Check</strong> to evaluate deterministic safety rules
-                and unlock interactive sandbox decisions.
+                Click <strong>Compare Payment Details</strong> to check for mismatches and practice
+                safe decisions inside the simulation.
               </div>
             ) : (
-              <div className="mt-4 space-y-3">
+              <div data-tour="firewall-warnings" className="mt-4 space-y-3">
+                {/* Plain-Language Comparison Headline */}
+                <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-[#060D1C]/75 p-3 text-xs">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#00BAF2]">
+                      You expected
+                    </p>
+                    <p className="mt-0.5 font-semibold text-[#F7FAFC]">
+                      {activeRec.intended_direction === 'incoming'
+                        ? 'Receive'
+                        : activeRec.intended_direction === 'outgoing'
+                          ? 'Send'
+                          : 'No payment'}{' '}
+                      {activeRec.intended_amount_inr !== null
+                        ? `₹${activeRec.intended_amount_inr.toLocaleString('en-IN')}`
+                        : ''}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#CBD5E1]">
+                      This request would
+                    </p>
+                    <p className="mt-0.5 font-semibold text-[#F7FAFC]">
+                      {isDebitFlow ? 'Send' : 'Check'}{' '}
+                      {activeRec.proposed_amount_inr !== null
+                        ? `₹${activeRec.proposed_amount_inr.toLocaleString('en-IN')}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+
                 <div
                   className={`rounded-xl border p-3.5 text-xs ${
-                    activeRec.mismatch_detected
+                    canonicalVerdict === 'HOLD'
                       ? 'border-red-500/45 bg-red-500/14 text-red-100'
-                      : activeRec.overall_verdict === 'no_rule_conflict_detected'
+                      : canonicalVerdict === 'SAFE'
                         ? 'border-[#00BAF2]/40 bg-[#00BAF2]/12 text-[#F7FAFC]'
                         : 'border-amber-400/40 bg-amber-500/14 text-amber-100'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-semibold uppercase tracking-wide">
-                      {activeRec.mismatch_detected ? (
+                      {canonicalVerdict === 'HOLD' ? (
                         <ShieldAlert className="h-4 w-4 text-red-400" />
                       ) : (
                         <CheckCircle2 className="h-4 w-4 text-[#00BAF2]" />
                       )}
-                      {activeRec.overall_verdict.replace(/_/g, ' ')}
-                    </span>
-                    <span className="rounded-full bg-black/30 px-2 py-0.5 text-[10px]">
-                      {activeRec.mismatches.length} rules triggered
+                      {activeRec.intended_direction === 'incoming' &&
+                      isDebitFlow &&
+                      activeRec.proposed_amount_inr !== null
+                        ? `${canonicalVerdict}: You could lose ₹${activeRec.proposed_amount_inr.toLocaleString('en-IN')} instead of receiving it.`
+                        : canonicalVerdict === 'HOLD'
+                          ? 'HOLD — This request does not match what you expected'
+                          : canonicalVerdict === 'SAFE'
+                            ? 'SAFE — No rule conflict detected'
+                            : 'CAUTION — Verification recommended'}
                     </span>
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed opacity-90">
@@ -580,38 +702,85 @@ export function IntentFirewallWorkspace({
                 </div>
 
                 {activeRec.mismatches.length > 0 && (
-                  <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                    {activeRec.mismatches.map((item, idx) => (
-                      <motion.li
-                        key={item.rule_code}
-                        initial={effectivelyPaused ? false : { opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: idx * 0.06 }}
-                        className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#F7FAFC]">{item.title}</span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                              item.severity === 'high'
-                                ? 'bg-red-500/20 text-red-300'
-                                : 'bg-amber-500/20 text-amber-300'
-                            }`}
-                          >
-                            {item.severity}
+                  <div className="space-y-2">
+                    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#F7FAFC]">
+                          Main reason: {activeRec.mismatches[0].title}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            activeRec.mismatches[0].severity === 'high'
+                              ? 'bg-red-500/20 text-red-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {activeRec.mismatches[0].severity}
+                        </span>
+                      </div>
+                      <p className="mt-1 leading-relaxed text-[#9FB0C7]">
+                        {activeRec.mismatches[0].explanation}
+                      </p>
+                    </div>
+
+                    {activeRec.mismatches.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowAllReasons((v) => !v)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:border-[#00BAF2]/45 hover:text-[#F7FAFC]"
+                        >
+                          <span>
+                            {showAllReasons
+                              ? 'Hide extra reasons'
+                              : `See all ${activeRec.mismatches.length} reasons`}
                           </span>
-                        </div>
-                        <p className="mt-1 leading-relaxed text-[#9FB0C7]">{item.explanation}</p>
-                      </motion.li>
-                    ))}
-                  </ul>
+                          {showAllReasons ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+
+                        {showAllReasons && (
+                          <ul className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                            {activeRec.mismatches.slice(1).map((item, idx) => (
+                              <motion.li
+                                key={item.rule_code}
+                                initial={effectivelyPaused ? false : { opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.05 }}
+                                className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold text-[#F7FAFC]">{item.title}</span>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                      item.severity === 'high'
+                                        ? 'bg-red-500/20 text-red-300'
+                                        : 'bg-amber-500/20 text-amber-300'
+                                    }`}
+                                  >
+                                    {item.severity}
+                                  </span>
+                                </div>
+                                <p className="mt-1 leading-relaxed text-[#9FB0C7]">
+                                  {item.explanation}
+                                </p>
+                              </motion.li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}
           </div>
 
           {activeRec?.id && (
-            <div className="mt-5 border-t border-white/10 pt-4">
+            <div data-tour="firewall-decisions" className="mt-5 border-t border-white/10 pt-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-[#CBD5E1]">Simulated User Decision</span>
                 <span className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 text-[11px] capitalize text-[#00BAF2]">

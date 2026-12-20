@@ -8,12 +8,15 @@ export type NavTab =
 
 export type IntendedAction =
   | 'pay_merchant'
+  | 'receive_payment'
   | 'receive_refund'
   | 'receive_prize'
   | 'kyc_update'
   | 'peer_transfer'
   | 'account_verification'
   | 'unknown';
+
+export type VerdictLabel = 'SAFE' | 'CAUTION' | 'HOLD';
 
 export type IntendedDirection = 'outgoing' | 'incoming' | 'none' | 'unknown';
 export type RiskLevel = 'low' | 'medium' | 'high' | 'uncertain';
@@ -25,9 +28,9 @@ export type AssessmentState =
 export type UncertaintyStatus = 'clear' | 'partial' | 'insufficient';
 export type ProposedFlowType = 'pay_intent' | 'collect_request' | 'qr_scan' | 'mandate' | 'unknown';
 export type InputMode = 'text' | 'screenshot' | 'voice_transcript' | 'manual';
-export type LanguageCode = 'en' | 'hi' | 'hinglish' | 'kn';
+export type LanguageCode = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
 export type ResponseLanguage = 'auto' | 'en' | 'hi' | 'hinglish' | 'kn';
-export type ChannelType = 'text' | 'conversation' | 'context';
+export type ChannelType = 'auto' | 'text' | 'conversation' | 'context';
 export type AlertSeverity = 'high' | 'medium' | 'low';
 export type AlertReviewStatus = 'unreviewed' | 'acknowledged' | 'escalated' | 'dismissed';
 export type ResolutionStatus =
@@ -134,6 +137,7 @@ export interface ReconciliationRecord {
     | 'caution_incomplete'
     | 'no_rule_conflict_detected';
   assessment_state?: AssessmentState;
+  verdict_label?: VerdictLabel | null;
   safety_disclaimer: string;
   sandbox_user_decision: SandboxDecision | null;
   created_at: string | null;
@@ -162,6 +166,7 @@ export interface AnalysisRecord {
   user_confirmed_details?: UserConfirmedDetails | null;
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
+  verdict_label?: VerdictLabel | null;
   flagged: boolean;
   detected_urls?: string[];
   reconciliation: ReconciliationRecord | null;
@@ -190,8 +195,45 @@ export interface ResolutionCase {
   incident_description: string;
   complaint_draft: string;
   status: ResolutionStatus;
+  workflow_stage?: number;
+  draft_reviewed_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type ScamCategory =
+  | 'pay_to_receive'
+  | 'investment'
+  | 'digital_arrest'
+  | 'accidental_transfer'
+  | 'other';
+
+export interface ReportEmailPreparePayload {
+  source_type: 'session_analysis' | 'manual_real';
+  analysis_id?: string | null;
+  reconciliation_id?: string | null;
+  scam_category: ScamCategory;
+  story: string;
+  money_lost: boolean;
+  amount_inr?: string | null;
+  transaction_date?: string | null;
+  transaction_reference?: string | null;
+  payment_app?: string | null;
+  recipient_details?: string | null;
+  consent_ai: boolean;
+}
+
+export interface ReportEmailPrepareResponse {
+  detected_language: string;
+  extracted_facts: string[];
+  missing_information: string[];
+  email_subject: string;
+  email_body: string;
+  official_recipient_guidance: string;
+  firewall_verdict_preserved: string | null;
+  ai_provider: string;
+  ai_model: string;
+  ai_latency_ms: number;
 }
 
 export interface DashboardStats {
@@ -256,31 +298,12 @@ export interface ReconcilePayload {
 export type TrustBotSafetyState = 'cyan' | 'blue' | 'green' | 'amber' | 'red' | 'grey';
 export type TrustBotActivity = 'idle' | 'listening' | 'processing' | 'speaking';
 
-export interface UrlIndicator {
-  code: string;
-  severity: AlertSeverity;
-  title: string;
-  explanation: string;
-}
-
-export interface UrlCheckResponse {
-  submitted_url_redacted: string;
-  domain: string;
-  scheme: string;
-  ssrf_blocked: boolean;
-  safety_state: TrustBotSafetyState;
-  status_label: string;
-  reputation_status: 'clean' | 'malicious' | 'unavailable';
-  reputation_provider: string;
-  reputation_message: string;
-  indicators: UrlIndicator[];
-  ai_explanation: string;
-  missing_information: string[];
-  verification_guidance: string[];
-  safety_caveat: string;
-  ai_provider?: string | null;
-  ai_model?: string | null;
-  ai_latency_ms?: number | null;
+export interface PendingComplaintHandoff {
+  id: string;
+  draft: string;
+  analysis_id: string | null;
+  reconciliation_id: string | null;
+  created_at: string;
 }
 
 export interface TrustBotChatMessage {
@@ -291,6 +314,8 @@ export interface TrustBotChatMessage {
   suggested_workspace?: NavTab | null;
   verification_steps?: string[];
   uncertainty_note?: string | null;
+  analysis_id?: string | null;
+  reconciliation_id?: string | null;
   ai_latency_ms?: number;
   created_at: string;
 }
