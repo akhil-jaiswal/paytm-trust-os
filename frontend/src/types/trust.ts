@@ -79,7 +79,9 @@ export interface ExtractedFinancialIntent {
   confidence_score?: number;
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
+  potential_risks?: string[];
   verification_guidance: string[];
+  final_recommendation?: string | null;
   summary: string;
 }
 
@@ -179,6 +181,7 @@ export interface AnalysisRecord {
   risk_level: RiskLevel;
   assessment_state?: AssessmentState;
   verdict_label?: VerdictLabel | null;
+  assessment_authority?: 'ai_assessment' | 'deterministic_firewall';
   flagged: boolean;
   detected_urls?: string[];
   reconciliation: ReconciliationRecord | null;

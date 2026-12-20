@@ -297,9 +297,10 @@ def _format_amount_inr(ctx: LinkedIncidentContext) -> str | None:
     amount = ctx.proposed_amount_inr if ctx.proposed_amount_inr is not None else ctx.intended_amount_inr
     if amount is None:
         return None
-    if float(amount).is_integer():
-        return f"₹{int(amount):,}"
-    return f"₹{amount:,.2f}"
+    abs_amount = abs(float(amount))
+    if abs_amount.is_integer():
+        return f"₹{int(abs_amount):,}"
+    return f"₹{abs_amount:,.2f}"
 
 
 def _build_post_payment_lines(lang: Literal["en", "hi", "hinglish", "kn"]) -> tuple[str, list[str]]:

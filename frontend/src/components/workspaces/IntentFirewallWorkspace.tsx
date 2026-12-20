@@ -20,6 +20,12 @@ import { useOptionalProductTour } from '../tour/tourState';
 import { FIREWALL_SIMULATION_PRESETS } from '../../data/demoScenarios';
 import { ApiError, trustApi } from '../../lib/api';
 import {
+  focusAndScrollToField,
+  formatDirectionLabel,
+  formatInrAmount,
+  parsePositiveAmount,
+} from '../../lib/formatters';
+import {
   formatProposedFlowLabel,
   type AnalysisRecord,
   type IntendedAction,
@@ -99,11 +105,21 @@ export function IntentFirewallWorkspace({
   const [running, setRunning] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notesOpen, setNotesOpen] = useState(false);
   const [showAllReasons, setShowAllReasons] = useState(false);
   const [activeRec, setActiveRec] = useState<ReconciliationRecord | null>(
     linkedAnalysis?.reconciliation ?? null,
   );
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   const invalidateActiveResult = () => {
     setErrorMsg(null);
@@ -144,15 +160,81 @@ export function IntentFirewallWorkspace({
     setProposedUpiId(p.proposed_upi_id ?? '');
     setProposedNote(p.proposed_note ?? '');
     setContextNotes(p.context_notes ?? '');
+    setFieldErrors({});
     invalidateActiveResult();
+  };
+
+  const validateFirewallForm = (): boolean => {
+    const errors: Record<string, string> = {};
+    const order: { key: string; elementId: string }[] = [];
+    const addError = (key: string, elementId: string, msg: string) => {
+      errors[key] = msg;
+      order.push({ key, elementId });
+    };
+
+    if (!intendedAction || intendedAction === 'unknown') {
+      addError('intendedAction', 'fw-intended-action', 'Select what you intended to do.');
+    }
+    if (!intendedDirection || intendedDirection === 'unknown') {
+      addError('intendedDirection', 'fw-intended-direction', 'Select whether you expected money received or sent.');
+    }
+    if (intendedDirection !== 'none') {
+      if (!intendedAmount.trim()) {
+        addError('intendedAmount', 'fw-intended-amount', 'Expected amount is required.');
+      } else if (parsePositiveAmount(intendedAmount) === null) {
+        addError(
+          'intendedAmount',
+          'fw-intended-amount',
+          'Enter a valid positive amount greater than ₹0.',
+        );
+      }
+    } else if (intendedAmount.trim() && parsePositiveAmount(intendedAmount) === null) {
+      addError(
+        'intendedAmount',
+        'fw-intended-amount',
+        'Enter a valid positive amount greater than ₹0.',
+      );
+    }
+    if (!intendedRecipient.trim()) {
+      addError('intendedRecipient', 'fw-intended-recipient', 'Expected counterparty name is required.');
+    }
+
+    if (!proposedFlow || proposedFlow === 'unknown') {
+      addError('proposedFlow', 'fw-proposed-flow', 'Select the payment request type.');
+    }
+    if (!proposedAmount.trim()) {
+      addError('proposedAmount', 'fw-proposed-amount', 'Amount shown on screen is required.');
+    } else if (parsePositiveAmount(proposedAmount) === null) {
+      addError(
+        'proposedAmount',
+        'fw-proposed-amount',
+        'Enter a valid positive amount greater than ₹0.',
+      );
+    }
+    if (!proposedRecipientName.trim()) {
+      addError('proposedRecipientName', 'fw-proposed-recipient', 'Recipient name shown is required.');
+    }
+    if (!proposedUpiId.trim()) {
+      addError('proposedUpiId', 'fw-proposed-upi', 'Recipient UPI ID is required.');
+    }
+
+    setFieldErrors(errors);
+    if (order.length > 0) {
+      focusAndScrollToField(order[0].elementId);
+      return false;
+    }
+    return true;
   };
 
   const handleRunCheck = async () => {
     setErrorMsg(null);
+    if (!validateFirewallForm()) {
+      return;
+    }
     setRunning(true);
     try {
-      const parsedIntended = intendedAmount.trim() ? Number(intendedAmount) : null;
-      const parsedProposed = proposedAmount.trim() ? Number(proposedAmount) : null;
+      const parsedIntended = parsePositiveAmount(intendedAmount);
+      const parsedProposed = parsePositiveAmount(proposedAmount);
       const result = await trustApi.runReconciliation({
         analysis_id: linkedAnalysis?.id ?? null,
         intended_action: intendedAction,
@@ -270,14 +352,8 @@ export function IntentFirewallWorkspace({
                 }`}
               >
                 <span className="text-[#9FB0C7]">Money Direction</span>
-                <span className="font-semibold capitalize">
-                  {intendedDirection === 'incoming'
-                    ? 'Receive money'
-                    : intendedDirection === 'outgoing'
-                      ? 'Send money'
-                      : intendedDirection === 'none'
-                        ? 'No payment'
-                        : 'Unclear'}
+                <span className="font-semibold">
+                  {formatDirectionLabel(intendedDirection)}
                 </span>
               </div>
               <div
@@ -289,7 +365,7 @@ export function IntentFirewallWorkspace({
               >
                 <span className="text-[#9FB0C7]">Amount</span>
                 <span className="font-semibold tabular-nums">
-                  {intendedAmount ? `₹${Number(intendedAmount).toLocaleString('en-IN')}` : 'Not stated'}
+                  {formatInrAmount(intendedAmount) ?? 'Not stated'}
                 </span>
               </div>
               <div
@@ -366,7 +442,7 @@ export function IntentFirewallWorkspace({
               >
                 <span className="text-[#9FB0C7]">Effect on account</span>
                 <span className="font-semibold">
-                  {isDebitFlow ? 'Sends money out' : 'Checks details'}
+                  {isDebitFlow ? 'Money sent' : 'Checks details'}
                 </span>
               </div>
               <div
@@ -378,7 +454,7 @@ export function IntentFirewallWorkspace({
               >
                 <span className="text-[#9FB0C7]">Amount</span>
                 <span className="font-semibold tabular-nums">
-                  {proposedAmount ? `₹${Number(proposedAmount).toLocaleString('en-IN')}` : 'Not stated'}
+                  {formatInrAmount(proposedAmount) ?? 'Not stated'}
                 </span>
               </div>
               <div
@@ -432,12 +508,24 @@ export function IntentFirewallWorkspace({
             )}
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-xs text-[#CBD5E1]">
-                What did you want to do?
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-intended-action" className="block font-medium">
+                  What did you want to do? <span className="text-red-400">*</span>
+                </label>
                 <select
+                  id="fw-intended-action"
                   value={intendedAction}
-                  onChange={(e) => handleActionChange(e.target.value as IntendedAction)}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  onChange={(e) => {
+                    handleActionChange(e.target.value as IntendedAction);
+                    clearFieldError('intendedAction');
+                    clearFieldError('intendedDirection');
+                  }}
+                  aria-invalid={Boolean(fieldErrors.intendedAction)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.intendedAction
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 >
                   <option value="receive_payment">Receive Payment</option>
                   <option value="receive_refund">Receive Refund</option>
@@ -447,47 +535,105 @@ export function IntentFirewallWorkspace({
                   <option value="kyc_update">KYC / Verification</option>
                   <option value="unknown">Unsure / Unknown</option>
                 </select>
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Receive or send money?
+                {fieldErrors.intendedAction && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.intendedAction}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-intended-direction" className="block font-medium">
+                  Receive or send money? <span className="text-red-400">*</span>
+                </label>
                 <select
+                  id="fw-intended-direction"
                   value={intendedDirection}
                   onChange={(e) => {
                     setIntendedDirection(e.target.value as IntendedDirection);
+                    clearFieldError('intendedDirection');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  aria-invalid={Boolean(fieldErrors.intendedDirection)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.intendedDirection
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 >
-                  <option value="incoming">Receive (Incoming)</option>
-                  <option value="outgoing">Send (Outgoing)</option>
+                  <option value="incoming">Money received (Incoming)</option>
+                  <option value="outgoing">Money sent (Outgoing)</option>
                   <option value="none">No Money Moves</option>
                   <option value="unknown">Unsure / Unknown</option>
                 </select>
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Expected Amount (INR)
+                {fieldErrors.intendedDirection && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.intendedDirection}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-intended-amount" className="block font-medium">
+                  Expected Amount (INR){' '}
+                  {intendedDirection !== 'none' ? (
+                    <span className="text-red-400">*</span>
+                  ) : (
+                    <span className="text-[#94A3B8]">(Optional)</span>
+                  )}
+                </label>
                 <input
-                  type="number"
+                  id="fw-intended-amount"
+                  type="text"
+                  inputMode="decimal"
                   value={intendedAmount}
                   onChange={(e) => {
                     setIntendedAmount(e.target.value);
+                    clearFieldError('intendedAmount');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  placeholder="e.g. 2500"
+                  aria-invalid={Boolean(fieldErrors.intendedAmount)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.intendedAmount
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 />
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Who were you expecting?
+                {fieldErrors.intendedAmount && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.intendedAmount}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-intended-recipient" className="block font-medium">
+                  Who were you expecting? <span className="text-red-400">*</span>
+                </label>
                 <input
+                  id="fw-intended-recipient"
                   type="text"
                   value={intendedRecipient}
                   onChange={(e) => {
                     setIntendedRecipient(e.target.value);
+                    clearFieldError('intendedRecipient');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  placeholder="e.g. Marketplace Buyer"
+                  aria-invalid={Boolean(fieldErrors.intendedRecipient)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.intendedRecipient
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 />
-              </label>
+                {fieldErrors.intendedRecipient && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.intendedRecipient}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -496,12 +642,23 @@ export function IntentFirewallWorkspace({
               2. What does the payment screen show?
             </h3>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-xs text-[#CBD5E1]">
-                Type of payment request
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-proposed-flow" className="block font-medium">
+                  Type of payment request <span className="text-red-400">*</span>
+                </label>
                 <select
+                  id="fw-proposed-flow"
                   value={proposedFlow}
-                  onChange={(e) => handleProposedFlowChange(e.target.value as ProposedFlowType)}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  onChange={(e) => {
+                    handleProposedFlowChange(e.target.value as ProposedFlowType);
+                    clearFieldError('proposedFlow');
+                  }}
+                  aria-invalid={Boolean(fieldErrors.proposedFlow)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.proposedFlow
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 >
                   <option value="unknown">Unknown / Not Selected</option>
                   <option value="qr_scan">QR Payment (Out)</option>
@@ -509,43 +666,97 @@ export function IntentFirewallWorkspace({
                   <option value="collect_request">Outgoing Request (Legacy)</option>
                   <option value="mandate">AutoPay Mandate</option>
                 </select>
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Amount Shown (INR)
+                {fieldErrors.proposedFlow && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.proposedFlow}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-proposed-amount" className="block font-medium">
+                  Amount Shown (INR) <span className="text-red-400">*</span>
+                </label>
                 <input
-                  type="number"
+                  id="fw-proposed-amount"
+                  type="text"
+                  inputMode="decimal"
                   value={proposedAmount}
                   onChange={(e) => {
                     setProposedAmount(e.target.value);
+                    clearFieldError('proposedAmount');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  placeholder="e.g. 2500"
+                  aria-invalid={Boolean(fieldErrors.proposedAmount)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.proposedAmount
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 />
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Recipient name
+                {fieldErrors.proposedAmount && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.proposedAmount}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-proposed-recipient" className="block font-medium">
+                  Recipient name <span className="text-red-400">*</span>
+                </label>
                 <input
+                  id="fw-proposed-recipient"
                   type="text"
                   value={proposedRecipientName}
                   onChange={(e) => {
                     setProposedRecipientName(e.target.value);
+                    clearFieldError('proposedRecipientName');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  placeholder="e.g. Rahul Verma"
+                  aria-invalid={Boolean(fieldErrors.proposedRecipientName)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.proposedRecipientName
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 />
-              </label>
-              <label className="text-xs text-[#CBD5E1]">
-                Recipient UPI ID
+                {fieldErrors.proposedRecipientName && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.proposedRecipientName}
+                  </p>
+                )}
+              </div>
+
+              <div className="text-xs text-[#CBD5E1]">
+                <label htmlFor="fw-proposed-upi" className="block font-medium">
+                  Recipient UPI ID <span className="text-red-400">*</span>
+                </label>
                 <input
+                  id="fw-proposed-upi"
                   type="text"
                   value={proposedUpiId}
                   onChange={(e) => {
                     setProposedUpiId(e.target.value);
+                    clearFieldError('proposedUpiId');
                     invalidateActiveResult();
                   }}
-                  className="mt-1 w-full rounded-xl border border-white/12 bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC]"
+                  placeholder="e.g. name@okaxis"
+                  aria-invalid={Boolean(fieldErrors.proposedUpiId)}
+                  className={`mt-1 w-full rounded-xl border bg-[#060D1C] px-3 py-2 text-xs text-[#F7FAFC] focus:outline-none ${
+                    fieldErrors.proposedUpiId
+                      ? 'border-red-500/75 focus:border-red-400'
+                      : 'border-white/12 focus:border-[#00BAF2]'
+                  }`}
                 />
-              </label>
+                {fieldErrors.proposedUpiId && (
+                  <p className="mt-1 text-[11px] text-red-400" role="alert">
+                    {fieldErrors.proposedUpiId}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.02]">
@@ -555,7 +766,7 @@ export function IntentFirewallWorkspace({
                 aria-expanded={notesOpen}
                 className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:text-[#F7FAFC]"
               >
-                <span>Optional notes & call details</span>
+                <span>Notes &amp; call details <span className="text-[#94A3B8]">(Optional)</span></span>
                 {notesOpen ? (
                   <ChevronUp className="h-4 w-4 text-[#00BAF2]" />
                 ) : (
@@ -660,14 +871,10 @@ export function IntentFirewallWorkspace({
                 <div className="text-right">
                   <p className="text-[11px] uppercase text-[#9FB0C7]">Amount</p>
                   <p className="text-2xl font-bold tabular-nums text-[#F7FAFC]">
-                    ₹
-                    {(
-                      activeRec?.proposed_amount_inr ??
-                      (proposedAmount ? Number(proposedAmount) : 0)
-                    ).toLocaleString('en-IN')}
+                    {formatInrAmount(activeRec?.proposed_amount_inr ?? proposedAmount) ?? '₹0'}
                   </p>
                   <p className="text-[11px] text-amber-300">
-                    {isDebitFlow ? 'Debits your account' : 'Flow check'}
+                    {isDebitFlow ? 'Money sent (Debits your account)' : 'Flow check'}
                   </p>
                 </div>
               </div>
@@ -690,13 +897,9 @@ export function IntentFirewallWorkspace({
                       You expected
                     </p>
                     <p className="mt-0.5 font-semibold text-[#F7FAFC]">
-                      {activeRec.intended_direction === 'incoming'
-                        ? 'Receive'
-                        : activeRec.intended_direction === 'outgoing'
-                          ? 'Send'
-                          : 'No payment'}{' '}
-                      {activeRec.intended_amount_inr !== null
-                        ? `₹${activeRec.intended_amount_inr.toLocaleString('en-IN')}`
+                      {formatDirectionLabel(activeRec.intended_direction)}
+                      {formatInrAmount(activeRec.intended_amount_inr)
+                        ? ` — ${formatInrAmount(activeRec.intended_amount_inr)}`
                         : ''}
                     </p>
                   </div>
@@ -705,9 +908,9 @@ export function IntentFirewallWorkspace({
                       This request would
                     </p>
                     <p className="mt-0.5 font-semibold text-[#F7FAFC]">
-                      {isDebitFlow ? 'Send' : 'Check'}{' '}
-                      {activeRec.proposed_amount_inr !== null
-                        ? `₹${activeRec.proposed_amount_inr.toLocaleString('en-IN')}`
+                      {isDebitFlow ? 'Money sent' : 'Check details'}
+                      {formatInrAmount(activeRec.proposed_amount_inr)
+                        ? ` — ${formatInrAmount(activeRec.proposed_amount_inr)}`
                         : ''}
                     </p>
                   </div>

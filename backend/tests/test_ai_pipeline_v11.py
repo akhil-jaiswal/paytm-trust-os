@@ -556,3 +556,97 @@ async def test_mocked_eval_makes_zero_external_gemini_calls(tmp_path: Path) -> N
         res = await run_evaluation(ds, live_ai=True, selected_ids=["M-1"], ai_provider=mock_ai)
     assert res["prediction_pipeline_version"] == "v1.1-pipeline-7"
     assert res["metrics"]["confusion_matrix"]["tp"] == 1
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_handles_retries_quota_and_errors_without_fake_fallback() -> None:
+    from types import SimpleNamespace
+
+    from app.services.ai_provider import genai_errors
+
+    settings = Settings(
+        database_url="postgresql+psycopg://localhost:5432/paytm_trust_os_test",
+        gemini_api_key="dummy-mock-only",
+    )
+    provider = GeminiProvider(settings)
+
+    class _FakeApiErr(genai_errors.APIError):
+        def __init__(self, code: int, message: str) -> None:
+            Exception.__init__(self, message)
+            self.code = code
+            self.message = message
+            self.response = SimpleNamespace(headers={})
+
+    valid_payload = _make_intent(
+        action="pay_merchant",
+        direction="outgoing",
+        amount=340.0,
+        counterparty="Cafe",
+    ).model_dump()
+
+    # 1. Transient 503 succeeds on retry without returning fake fallback
+    with (
+        patch("app.services.ai_provider.asyncio.sleep", new=AsyncMock()) as sleep_mock,
+        patch("app.services.ai_provider.genai.Client") as mock_client_cls,
+    ):
+        mock_gen = AsyncMock(
+            side_effect=[
+                _FakeApiErr(503, "Service temporarily overloaded"),
+                SimpleNamespace(parsed=valid_payload, text=None, usage_metadata=None),
+            ]
+        )
+        mock_client_cls.return_value.aio.models.generate_content = mock_gen
+        result = await provider.analyze_multimodal(
+            minimized_text="Paying INR 340 at cafe",
+            image_bytes=None,
+            image_mime=None,
+            input_mode="text",
+            channel="text",
+            language="en",
+            response_language="en",
+        )
+        assert result.provider == "gemini"
+        assert mock_gen.await_count == 2
+        assert sleep_mock.await_count == 1
+
+    # 2. Exhausted daily quota 429 halts immediately on first attempt (no retry waste)
+    with (
+        patch("app.services.ai_provider.asyncio.sleep", new=AsyncMock()) as sleep_mock,
+        patch("app.services.ai_provider.genai.Client") as mock_client_cls,
+    ):
+        mock_gen = AsyncMock(
+            side_effect=_FakeApiErr(429, "Quota exceeded for GenerateRequestsPerDayPerProjectPerModel")
+        )
+        mock_client_cls.return_value.aio.models.generate_content = mock_gen
+        with pytest.raises(AIProviderError) as quota_exc:
+            await provider.analyze_multimodal(
+                minimized_text="Paying INR 340 at cafe",
+                image_bytes=None,
+                image_mime=None,
+                input_mode="text",
+                channel="text",
+                language="en",
+                response_language="en",
+            )
+        assert quota_exc.value.code == "AI_QUOTA_EXHAUSTED"
+        assert quota_exc.value.status_code == 429
+        assert mock_gen.await_count == 1
+        assert sleep_mock.await_count == 0
+
+    # 3. Network failure surfaces typed 502 error instead of fake heuristic verdict
+    with patch("app.services.ai_provider.genai.Client") as mock_client_cls:
+        mock_client_cls.return_value.aio.models.generate_content = AsyncMock(
+            side_effect=ConnectionError("DNS resolution failed")
+        )
+        with pytest.raises(AIProviderError) as net_exc:
+            await provider.analyze_multimodal(
+                minimized_text="Paying INR 340 at cafe",
+                image_bytes=None,
+                image_mime=None,
+                input_mode="text",
+                channel="text",
+                language="en",
+                response_language="en",
+            )
+        assert net_exc.value.code == "AI_UPSTREAM_ERROR"
+        assert net_exc.value.status_code == 502

@@ -80,10 +80,21 @@ _VERIFICATION_TRANSFER_RE = re.compile(
     re.IGNORECASE,
 )
 _INVESTMENT_PROMISE_RE = re.compile(
-    r"\b(?:guaranteed (?:returns?|profits?|income)|double (?:your )?money|"
-    r"unlock (?:your )?profits?|risk[- ]?free returns?|fixed (?:daily|weekly|monthly) returns?|"
-    r"assured returns?|vip trading|trading group|investment group|task scam|"
-    r"\d{2,3}%\s*(?:weekly|daily|monthly)?\s*returns?)\b",
+    r"\b(?:(?:guaranteed|assured|risk[- ]?free|zero[- ]?risk|no[- ]?risk|sure[- ]?shot|"
+    r"fixed\s+(?:daily|weekly|monthly|hourly)|instant|quick)\s+"
+    r"(?:returns?|profits?|income|earnings?|gains?|roi|payouts?)"
+    r"|(?:double|triple|multiply|\d+x)\s+(?:your\s+)?(?:money|funds?|amount|investment|capital)"
+    r"|(?:unlock|release|withdraw|claim)\s+(?:your\s+)?(?:profits?|returns?|earnings?|winnings?|trading\s+(?:balance|funds?))"
+    r"|(?:withdrawal|release|unlock|clearance|vip\s+(?:upgrade|membership|tier)|processing|tax)\s+"
+    r"(?:fee|charge|deposit)\b[^.!?;]{0,40}\b(?:profits?|returns?|trading|withdraw(?:al)?|earnings?|crypto|investment)"
+    r"|(?:profits?|returns?|trading|earnings?|withdrawal)\b[^.!?;]{0,40}\b"
+    r"(?:unlock|release|withdrawal|tax|processing|upgrade)\s+(?:fee|charge|deposit)"
+    r"|vip\s+trading|trading\s+group|investment\s+group|stock\s+tips\s+group|"
+    r"crypto\s+(?:trading|signal|mining)\s+group|forex\s+(?:trading|signal)\s+group|"
+    r"telegram\s+(?:trading|investment|tips)|whatsapp\s+(?:trading|investment|tips)|"
+    r"investment\s+mentor|prepaid\s+task|merchant\s+task|task\s+scam|"
+    r"\d{1,3}\s*%\s*(?:daily|weekly|monthly|hourly|guaranteed|assured|fixed|instant)?\s*"
+    r"(?:returns?|profits?|gains?|roi|payouts?))\b",
     re.IGNORECASE,
 )
 _ACTIVE_PAYMENT_DEMAND_RE = re.compile(
@@ -271,10 +282,9 @@ def to_paise(amount: float | Decimal | None) -> int | None:
 
 
 def format_paise_inr(paise: int) -> str:
-    """Format integer paise cleanly as INR string without float artifacts."""
+    """Format integer paise cleanly as INR string without float artifacts or negative sign."""
     whole, frac = divmod(abs(paise), 100)
-    sign = "-" if paise < 0 else ""
-    return f"{sign}INR {whole:,}.{frac:02d}"
+    return f"INR {whole:,}.{frac:02d}"
 
 
 _HONORIFIC_TOKENS = frozenset({"mr", "mrs", "ms", "miss", "dr", "shri", "smt", "prof"})
@@ -758,10 +768,10 @@ def reconcile_transaction(
     has_authority_claim = bool(_AUTHORITY_CLAIM_RE.search(active_with_recipient))
     has_coercive_threat = bool(_COERCIVE_THREAT_RE.search(active_text))
     has_digital_arrest = bool(_DIGITAL_ARREST_RE.search(active_with_recipient))
-    has_verification_transfer = bool(_VERIFICATION_TRANSFER_RE.search(active_text))
-    has_investment_promise = bool(_INVESTMENT_PROMISE_RE.search(active_text))
+    has_verification_transfer = _has_unnegated_regex(active_text, _VERIFICATION_TRANSFER_RE)
+    has_investment_promise = _has_unnegated_regex(active_text, _INVESTMENT_PROMISE_RE)
     has_active_payment_demand = bool(_ACTIVE_PAYMENT_DEMAND_RE.search(active_text))
-    has_secrecy_or_call = bool(_SECRECY_OR_CALL_PRESSURE_RE.search(active_text))
+    has_secrecy_or_call = _has_unnegated_regex(active_text, _SECRECY_OR_CALL_PRESSURE_RE)
 
     has_credential_disclosure = _has_unnegated_regex(active_text, _CREDENTIAL_DISCLOSURE_RE)
     has_pay_to_receive_pin = _has_unnegated_regex(active_text, _PAY_TO_RECEIVE_PIN_RE)
@@ -790,6 +800,7 @@ def reconcile_transaction(
         or has_verification_transfer
         or material_recipient_mismatch
         or upi_domain in _COMMON_PERSONAL_HANDLES
+        or (proposed_flow_type in outgoing_flows and intended_action in {"peer_transfer", "unknown"})
     ):
         manipulation_reasons.append(
             "guaranteed/unrealistic investment return claim paired with payment demand or unverified recipient"

@@ -22,14 +22,6 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         placement: 'bottom',
       },
       {
-        id: 'dash-stats',
-        targetSelector: '[data-tour="dashboard-stats"]',
-        title: 'Click any live card',
-        description:
-          'Each stat card opens its matching checks, safety alerts, payment comparison, or report page.',
-        placement: 'top',
-      },
-      {
         id: 'dash-trustbot',
         targetSelector: '[data-tour="trustbot-launcher"]',
         title: 'Ask TrustBot anytime',
