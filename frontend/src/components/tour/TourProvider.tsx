@@ -33,6 +33,37 @@ export function TourProvider({
   const readyRef = useRef(false);
   const lastInvitedTabRef = useRef<NavTab | null>(null);
   const openerElementRef = useRef<HTMLElement | null>(null);
+  const autoDismissTimerRef = useRef<number | null>(null);
+  const navTimerRef = useRef<number | null>(null);
+
+  const clearAutoDismissTimer = useCallback(() => {
+    if (autoDismissTimerRef.current !== null) {
+      window.clearTimeout(autoDismissTimerRef.current);
+      autoDismissTimerRef.current = null;
+    }
+  }, []);
+
+  // Auto-dismiss pending invitation after 8 seconds of inactivity; never affects active tours
+  useEffect(() => {
+    clearAutoDismissTimer();
+    if (!invitation || activeTourId !== null) return;
+    autoDismissTimerRef.current = window.setTimeout(() => {
+      autoDismissTimerRef.current = null;
+      setInvitation(null);
+    }, 8000);
+    return clearAutoDismissTimer;
+  }, [invitation, activeTourId, clearAutoDismissTimer]);
+
+  // Clean up navigation timer on unmount
+  useEffect(() => {
+    return () => {
+      clearAutoDismissTimer();
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+    };
+  }, [clearAutoDismissTimer]);
 
   const restoreFocus = useCallback(() => {
     const opener = openerElementRef.current;
@@ -71,17 +102,21 @@ export function TourProvider({
     return () => window.clearTimeout(t);
   }, [activeTab, activeTourId, showInvitationForTab]);
 
-  const startTour = useCallback((tourId: TourId, index = 0) => {
-    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
-      openerElementRef.current = document.activeElement;
-    }
-    const def = TOUR_DEFINITIONS[tourId];
-    const boundedIdx = Math.max(0, Math.min(index, def.steps.length - 1));
-    setInvitation(null);
-    setGuidedModeActive(true);
-    setActiveTourId(tourId);
-    setStepIndex(boundedIdx);
-  }, []);
+  const startTour = useCallback(
+    (tourId: TourId, index = 0) => {
+      clearAutoDismissTimer();
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        openerElementRef.current = document.activeElement;
+      }
+      const def = TOUR_DEFINITIONS[tourId];
+      const boundedIdx = Math.max(0, Math.min(index, def.steps.length - 1));
+      setInvitation(null);
+      setGuidedModeActive(true);
+      setActiveTourId(tourId);
+      setStepIndex(boundedIdx);
+    },
+    [clearAutoDismissTimer],
+  );
 
   const replayTour = useCallback(
     (tourId?: TourId) => {
@@ -92,11 +127,16 @@ export function TourProvider({
   );
 
   const closeTour = useCallback(() => {
+    clearAutoDismissTimer();
+    if (navTimerRef.current !== null) {
+      window.clearTimeout(navTimerRef.current);
+      navTimerRef.current = null;
+    }
     setActiveTourId(null);
     setStepIndex(0);
     setGuidedModeActive(false);
     restoreFocus();
-  }, [restoreFocus]);
+  }, [clearAutoDismissTimer, restoreFocus]);
 
   const nextStep = useCallback(() => {
     if (!activeTourId) return;
@@ -119,29 +159,37 @@ export function TourProvider({
   }, [activeTourId, stepIndex]);
 
   const dismissInvitation = useCallback(() => {
+    clearAutoDismissTimer();
     setInvitation(null);
     setGuidedModeActive(false);
     restoreFocus();
-  }, [restoreFocus]);
+  }, [clearAutoDismissTimer, restoreFocus]);
 
   const handleDashboardCardNavigation = useCallback(
     (tab: NavTab) => {
+      clearAutoDismissTimer();
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
       const wasGuided = guidedModeActive || activeTourId !== null;
       lastInvitedTabRef.current = tab;
       onNavigate(tab);
       if (wasGuided) {
-        window.setTimeout(() => {
+        navTimerRef.current = window.setTimeout(() => {
+          navTimerRef.current = null;
           setActiveTourId(tab);
           setStepIndex(0);
           setInvitation(null);
         }, 160);
       } else {
-        window.setTimeout(() => {
+        navTimerRef.current = window.setTimeout(() => {
+          navTimerRef.current = null;
           showInvitationForTab(tab, 'workspace');
         }, 160);
       }
     },
-    [activeTourId, guidedModeActive, onNavigate, showInvitationForTab],
+    [activeTourId, clearAutoDismissTimer, guidedModeActive, onNavigate, showInvitationForTab],
   );
 
   const openTrustBotTour = useCallback(() => {

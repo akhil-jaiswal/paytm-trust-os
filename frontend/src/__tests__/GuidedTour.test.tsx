@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TourInvitation } from '../components/tour/TourInvitation';
@@ -94,7 +94,7 @@ describe('Interactive Guided Product Tour System', () => {
 
     // Guided card navigation automatically transitions into Analyses tour
     await user.click(screen.getByRole('button', { name: 'Card to Analyses' }));
-    expect(await screen.findByText('Step 1 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Choose how to share details')).toBeInTheDocument();
 
     // Escape closes spotlight tour cleanly
     await user.keyboard('{Escape}');
@@ -128,12 +128,82 @@ describe('Interactive Guided Product Tour System', () => {
     expect(await screen.findByText('Welcome! Let me show you around.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Not Now' }));
-    expect(screen.queryByText('Welcome! Let me show you around.')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Welcome! Let me show you around.')).not.toBeInTheDocument();
+    });
 
     // Clicking a dashboard card shows contextual invitation for that workspace
     await user.click(screen.getByRole('button', { name: 'Card to Analyses' }));
     expect(
       await screen.findByText('Let me show you how to check a suspicious payment.'),
     ).toBeInTheDocument();
+  });
+
+  it('auto-dismisses after 8 seconds without reappearing on current page, and cancels timer when Start Tour is clicked', async () => {
+    vi.useFakeTimers();
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+      function AutoDismissTest() {
+        const [tab, setTab] = useState<NavTab>('dashboard');
+        return (
+          <TourProvider activeTab={tab} onNavigate={setTab}>
+            <TourHarness tab={tab} />
+          </TourProvider>
+        );
+      }
+
+      render(
+        <MotionSettingsProvider>
+          <AutoDismissTest />
+        </MotionSettingsProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Trigger App Ready' }));
+      expect(screen.getByText('Welcome! Let me show you around.')).toBeInTheDocument();
+
+      // Still visible before 8s, then auto-dismisses at 8s
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7900);
+      });
+      expect(screen.getByText('Welcome! Let me show you around.')).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      expect(screen.queryByText('Welcome! Let me show you around.')).not.toBeInTheDocument();
+
+      // Navigating to another page shows fresh contextual invitation; Start Tour cancels 8s timer
+      fireEvent.click(screen.getByRole('button', { name: 'Card to Analyses' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(
+        screen.getByText('Let me show you how to check a suspicious payment.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start Tour' }));
+      expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+
+      // Active tour is never auto-dismissed after 8+ seconds
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = origMatchMedia;
+      vi.useRealTimers();
+    }
   });
 });
