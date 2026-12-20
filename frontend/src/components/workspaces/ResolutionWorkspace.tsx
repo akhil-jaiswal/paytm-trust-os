@@ -1041,6 +1041,25 @@ export function ResolutionWorkspace({
                 </div>
               )}
 
+              {activeEmailMeta?.auto_populated_fields &&
+                activeEmailMeta.auto_populated_fields.length > 0 && (
+                  <div className="rounded-lg border border-[#00BAF2]/25 bg-[#002970]/25 px-3 py-2 text-xs">
+                    <p className="text-[11px] font-semibold text-[#7DD3FC]">
+                      Automatically retrieved from your session:
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {activeEmailMeta.auto_populated_fields.map((field) => (
+                        <span
+                          key={field}
+                          className="rounded-md border border-[#00BAF2]/30 bg-[#060D1C]/70 px-2 py-0.5 text-[11px] text-[#E2E8F0]"
+                        >
+                          {field}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
               {/* Email Metadata Fields */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="text-xs text-[#CBD5E1] sm:col-span-2">
@@ -1178,7 +1197,7 @@ export function ResolutionWorkspace({
 
               {/* Editable Email Body */}
               <label className="block text-xs font-medium text-[#CBD5E1]">
-                Complete Email Body (Editable — placeholders marked with XXXXXX or [TO BE PROVIDED])
+                Complete Email Body (Ready to review &amp; send — editing is optional)
                 <textarea
                   id="email-body-input"
                   rows={14}
@@ -1197,7 +1216,7 @@ export function ResolutionWorkspace({
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00BAF2] to-[#079FF2] px-4 py-1.5 text-xs font-semibold text-[#F7FAFC] transition hover:brightness-110"
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  <span>Open Gmail</span>
+                  <span>Send Email</span>
                   <ExternalLink className="h-3 w-3 opacity-85" />
                 </button>
                 <button

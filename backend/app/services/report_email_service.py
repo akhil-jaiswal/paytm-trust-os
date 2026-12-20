@@ -84,6 +84,7 @@ async def prepare_fraud_complaint_email(
     sender_name: str | None = None,
     additional_context: str | None = None,
     confirmed_attachments: list[str] | None = None,
+    auto_populated_fields: list[str] | None = None,
 ) -> ReportEmailPrepareResponse:
     """Extract facts, identify missing details, and draft a formal complaint email via Gemini."""
     if not settings.gemini_api_key:
@@ -211,6 +212,7 @@ async def prepare_fraud_complaint_email(
                 recommended_recipient=minimize_input_text(
                     parsed.recommended_recipient, max_excerpt_chars=200
                 ).cleaned_text,
+                auto_populated_fields=list(auto_populated_fields or []),
                 extracted_facts=[
                     minimize_input_text(item, max_excerpt_chars=300).cleaned_text
                     for item in parsed.extracted_facts

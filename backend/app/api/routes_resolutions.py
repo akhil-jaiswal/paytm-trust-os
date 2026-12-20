@@ -270,6 +270,13 @@ async def prepare_report_email(
     analysis: AnalysisRecord | None = None
     rec: ReconciliationRecord | None = None
 
+    auto_populated_fields: list[str] = []
+    resolved_amount = payload.amount_inr
+    resolved_date = payload.transaction_date
+    resolved_recipient = payload.recipient_details
+    resolved_attachments = list(payload.confirmed_attachments)
+    auto_context_lines: list[str] = []
+
     if payload.analysis_id is not None:
         analysis = db.scalar(
             select(AnalysisRecord).where(
@@ -282,13 +289,44 @@ async def prepare_report_email(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "ANALYSIS_NOT_FOUND", "message": "Referenced analysis not found in this session."},
             )
-        raw_summary = (
-            str(analysis.extracted_intent.get("summary") or "")
-            if isinstance(analysis.extracted_intent, dict)
-            else ""
+        intent_dict = analysis.extracted_intent if isinstance(analysis.extracted_intent, dict) else {}
+        confirmed_dict = (
+            analysis.user_confirmed_details if isinstance(analysis.user_confirmed_details, dict) else {}
         )
+        raw_summary = str(intent_dict.get("summary") or "")
         min_summary = minimize_input_text(raw_summary, max_excerpt_chars=400).cleaned_text
         linked_summary = f"Session check ({analysis.assessment_state}): {min_summary or analysis.input_excerpt}"
+
+        if not resolved_amount:
+            amt = confirmed_dict.get("confirmed_amount_inr") or intent_dict.get("stated_amount_inr")
+            if isinstance(amt, (int, float)) and amt > 0:
+                resolved_amount = str(int(amt) if float(amt).is_integer() else amt)
+                auto_populated_fields.append("Transaction Amount (from session analysis)")
+        if not resolved_recipient:
+            rec_parts = [
+                confirmed_dict.get("confirmed_recipient") or intent_dict.get("stated_counterparty"),
+                intent_dict.get("stated_upi_id"),
+            ]
+            rec_str = " / ".join(str(p).strip() for p in rec_parts if p)
+            if rec_str:
+                resolved_recipient = rec_str
+                auto_populated_fields.append("Counterparty / UPI ID (from session analysis)")
+        if not resolved_date and analysis.created_at is not None:
+            resolved_date = analysis.created_at.strftime("%d/%m/%Y")
+            auto_populated_fields.append("Incident Check Date (from session record)")
+        if analysis.has_image and "Uploaded payment screenshot" not in resolved_attachments:
+            resolved_attachments.append("Uploaded payment screenshot")
+            auto_populated_fields.append("Screenshot Evidence Reference")
+
+        direction = confirmed_dict.get("confirmed_direction") or intent_dict.get("intended_direction")
+        if direction in ("incoming", "outgoing"):
+            dir_label = "Money received" if direction == "incoming" else "Money sent"
+            auto_context_lines.append(f"Expected Direction: {dir_label}")
+        if intent_dict.get("claimed_purpose"):
+            auto_context_lines.append(f"Claimed Purpose: {intent_dict['claimed_purpose']}")
+        if intent_dict.get("observed_facts"):
+            facts_preview = "; ".join(str(f) for f in intent_dict["observed_facts"][:4])
+            auto_context_lines.append(f"Observed Facts: {facts_preview}")
 
     if payload.reconciliation_id is not None:
         rec = db.scalar(
@@ -313,12 +351,35 @@ async def prepare_report_email(
                     "message": "Provided analysis_id and reconciliation_id are not linked in this session.",
                 },
             )
+    elif analysis is not None:
+        rec = db.scalar(
+            select(ReconciliationRecord)
+            .where(
+                ReconciliationRecord.analysis_id == analysis.id,
+                ReconciliationRecord.session_id == session.id,
+            )
+            .order_by(ReconciliationRecord.created_at.desc())
+        )
+
+    if rec is not None:
         rec_state = _derive_recon_assessment_state(rec)
         verdict_label = to_verdict_label(rec_state)
         firewall_verdict = (
             f"{verdict_label or rec_state} "
             f"(verdict: {rec.overall_verdict}, mismatch_detected={rec.mismatch_detected})"
         )
+        if not resolved_amount and rec.proposed_amount_inr is not None and float(rec.proposed_amount_inr) > 0:
+            amt_val = float(rec.proposed_amount_inr)
+            resolved_amount = str(int(amt_val) if amt_val.is_integer() else amt_val)
+            auto_populated_fields.append("Proposed Payment Amount (from Intent Firewall)")
+        if not resolved_recipient and (rec.proposed_recipient_name or rec.proposed_upi_id):
+            resolved_recipient = " / ".join(
+                p for p in [rec.proposed_recipient_name, rec.proposed_upi_id] if p
+            )
+            auto_populated_fields.append("Proposed Recipient / UPI ID (from Intent Firewall)")
+        auto_context_lines.append(f"Proposed Payment Flow: {rec.proposed_flow_type}")
+        if rec.proposed_note:
+            auto_context_lines.append(f"Payment Note Shown: {rec.proposed_note}")
 
     settings = get_settings()
     try:
@@ -328,16 +389,20 @@ async def prepare_report_email(
             scam_category=payload.scam_category,
             story=payload.story,
             money_lost=payload.money_lost,
-            amount_inr=payload.amount_inr,
-            transaction_date=payload.transaction_date,
+            amount_inr=resolved_amount,
+            transaction_date=resolved_date,
             transaction_reference=payload.transaction_reference,
             payment_app=payload.payment_app,
-            recipient_details=payload.recipient_details,
+            recipient_details=resolved_recipient,
             linked_analysis_summary=linked_summary,
             firewall_verdict=firewall_verdict,
             sender_name=payload.sender_name,
-            additional_context=payload.additional_context,
-            confirmed_attachments=payload.confirmed_attachments,
+            additional_context="\n".join(
+                [c for c in [payload.additional_context, "\n".join(auto_context_lines)] if c]
+            )
+            or None,
+            confirmed_attachments=resolved_attachments,
+            auto_populated_fields=auto_populated_fields,
         )
     except AIProviderError as exc:
         raise HTTPException(

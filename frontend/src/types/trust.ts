@@ -252,6 +252,7 @@ export interface ReportEmailPrepareResponse {
   detected_language: string;
   incident_type?: string | null;
   recommended_recipient?: string | null;
+  auto_populated_fields?: string[];
   extracted_facts: string[];
   missing_information: string[];
   information_checklist?: ChecklistCategoryStatus[];

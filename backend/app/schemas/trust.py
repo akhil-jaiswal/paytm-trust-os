@@ -375,6 +375,7 @@ class ReportEmailPrepareResponse(BaseModel):
     detected_language: str
     incident_type: str | None = None
     recommended_recipient: str | None = None
+    auto_populated_fields: list[str] = Field(default_factory=list)
     extracted_facts: list[str]
     missing_information: list[str]
     information_checklist: list[ChecklistCategoryStatus] = Field(default_factory=list)
